@@ -424,91 +424,173 @@ function SantaClaus({ giftCount }) {
 
   return (
     <group position={[3.0, 0, 1.35]} rotation={[0, -0.58, 0]}>
-      <mesh position={[-0.2, 0.18, 0.04]} castShadow>
-        <boxGeometry args={[0.23, 0.36, 0.34]} />
-        <meshStandardMaterial color="#18181b" roughness={0.32} metalness={0.25} />
+      {/* Leather Boots with Gold Buckles */}
+      <mesh position={[-0.2, 0.16, 0.05]} castShadow>
+        <boxGeometry args={[0.22, 0.32, 0.36]} />
+        <meshStandardMaterial color="#18181b" roughness={0.28} metalness={0.3} />
       </mesh>
-      <mesh position={[0.2, 0.18, 0.04]} castShadow>
-        <boxGeometry args={[0.23, 0.36, 0.34]} />
-        <meshStandardMaterial color="#18181b" roughness={0.32} metalness={0.25} />
+      <mesh position={[-0.2, 0.34, 0.02]} castShadow>
+        <cylinderGeometry args={[0.12, 0.12, 0.24, 16]} />
+        <meshStandardMaterial color="#18181b" roughness={0.3} />
+      </mesh>
+      <mesh position={[-0.2, 0.24, 0.235]}>
+        <boxGeometry args={[0.12, 0.08, 0.02]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.18} />
       </mesh>
 
-      <mesh position={[0, 0.86, 0]} castShadow>
-        <cylinderGeometry args={[0.42, 0.58, 1.08, 24]} />
-        <meshPhysicalMaterial color="#b91c1c" roughness={0.7} sheen={0.85} sheenColor="#fca5a5" />
+      <mesh position={[0.2, 0.16, 0.05]} castShadow>
+        <boxGeometry args={[0.22, 0.32, 0.36]} />
+        <meshStandardMaterial color="#18181b" roughness={0.28} metalness={0.3} />
+      </mesh>
+      <mesh position={[0.2, 0.34, 0.02]} castShadow>
+        <cylinderGeometry args={[0.12, 0.12, 0.24, 16]} />
+        <meshStandardMaterial color="#18181b" roughness={0.3} />
+      </mesh>
+      <mesh position={[0.2, 0.24, 0.235]}>
+        <boxGeometry args={[0.12, 0.08, 0.02]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.18} />
       </mesh>
 
-      <mesh position={[0, 0.36, 0]} castShadow>
-        <cylinderGeometry args={[0.59, 0.6, 0.14, 24]} />
+      {/* Velvet Red Coat & Trousers */}
+      <mesh position={[0, 0.88, 0]} castShadow>
+        <cylinderGeometry args={[0.41, 0.58, 1.06, 28]} />
+        <meshPhysicalMaterial color="#b91c1c" roughness={0.68} sheen={0.85} sheenColor="#fca5a5" />
+      </mesh>
+      {/* Center White Fur Placket */}
+      <mesh position={[0, 0.88, 0.46]}>
+        <boxGeometry args={[0.12, 0.96, 0.08]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.95} />
+      </mesh>
+      {/* Plush White Fur Hem & Collar */}
+      <mesh position={[0, 0.37, 0]} castShadow>
+        <cylinderGeometry args={[0.59, 0.61, 0.14, 28]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 1.38, 0]} castShadow>
+        <torusGeometry args={[0.32, 0.08, 12, 24]} rotation={[Math.PI / 2, 0, 0]} />
         <meshStandardMaterial color="#f8fafc" roughness={0.95} />
       </mesh>
 
+      {/* Leather Belt & Gold Buckle */}
       <mesh position={[0, 0.8, 0]}>
-        <cylinderGeometry args={[0.5, 0.51, 0.13, 24]} />
-        <meshStandardMaterial color="#09090b" roughness={0.28} metalness={0.3} />
+        <cylinderGeometry args={[0.5, 0.51, 0.13, 28]} />
+        <meshStandardMaterial color="#09090b" roughness={0.25} metalness={0.35} />
       </mesh>
       <mesh position={[0, 0.8, 0.49]}>
         <boxGeometry args={[0.22, 0.17, 0.06]} />
-        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.16} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.15} />
       </mesh>
 
-      <mesh position={[0, 1.6, 0]} castShadow>
-        <sphereGeometry args={[0.3, 24, 24]} />
-        <meshStandardMaterial color="#fdba74" roughness={0.55} />
+      {/* Head */}
+      <mesh position={[0, 1.62, 0]} castShadow>
+        <sphereGeometry args={[0.3, 28, 28]} />
+        <meshStandardMaterial color="#fdba74" roughness={0.52} />
       </mesh>
-      <mesh position={[0, 1.58, 0.3]}>
-        <sphereGeometry args={[0.055, 14, 14]} />
-        <meshStandardMaterial color="#fb7185" roughness={0.4} />
+      {/* Rosy Cheeks & Nose */}
+      <mesh position={[-0.15, 1.56, 0.24]}>
+        <sphereGeometry args={[0.055, 12, 12]} />
+        <meshStandardMaterial color="#fb7185" roughness={0.6} transparent opacity={0.6} />
       </mesh>
-
-      <mesh position={[0, 1.42, 0.21]} castShadow>
-        <sphereGeometry args={[0.24, 20, 20]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      <mesh position={[0.15, 1.56, 0.24]}>
+        <sphereGeometry args={[0.055, 12, 12]} />
+        <meshStandardMaterial color="#fb7185" roughness={0.6} transparent opacity={0.6} />
       </mesh>
-      <mesh position={[-0.08, 1.5, 0.27]} rotation={[0, 0, 0.2]}>
-        <sphereGeometry args={[0.09, 14, 14]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} />
-      </mesh>
-      <mesh position={[0.08, 1.5, 0.27]} rotation={[0, 0, -0.2]}>
-        <sphereGeometry args={[0.09, 14, 14]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      <mesh position={[0, 1.59, 0.3]}>
+        <sphereGeometry args={[0.052, 14, 14]} />
+        <meshStandardMaterial color="#f43f5e" roughness={0.4} />
       </mesh>
 
-      <mesh position={[-0.1, 1.66, 0.26]}>
-        <sphereGeometry args={[0.032, 12, 12]} />
+      {/* Layered Beard & Mustache */}
+      <mesh position={[0, 1.42, 0.2]} castShadow>
+        <sphereGeometry args={[0.25, 22, 22]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 1.3, 0.18]} castShadow>
+        <coneGeometry args={[0.2, 0.26, 16]} rotation={[Math.PI, 0, 0]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      </mesh>
+      <mesh position={[-0.08, 1.51, 0.27]} rotation={[0, 0, 0.22]}>
+        <sphereGeometry args={[0.085, 14, 14]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      </mesh>
+      <mesh position={[0.08, 1.51, 0.27]} rotation={[0, 0, -0.22]}>
+        <sphereGeometry args={[0.085, 14, 14]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      </mesh>
+
+      {/* Eyes, Eyebrows & Golden Round Spectacles */}
+      <mesh position={[-0.1, 1.67, 0.26]}>
+        <sphereGeometry args={[0.03, 12, 12]} />
         <meshStandardMaterial color="#0f172a" roughness={0.2} />
       </mesh>
-      <mesh position={[0.1, 1.66, 0.26]}>
-        <sphereGeometry args={[0.032, 12, 12]} />
+      <mesh position={[0.1, 1.67, 0.26]}>
+        <sphereGeometry args={[0.03, 12, 12]} />
         <meshStandardMaterial color="#0f172a" roughness={0.2} />
       </mesh>
+      <mesh position={[-0.1, 1.73, 0.26]} rotation={[0, 0, 0.12]}>
+        <boxGeometry args={[0.09, 0.025, 0.03]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.1, 1.73, 0.26]} rotation={[0, 0, -0.12]}>
+        <boxGeometry args={[0.09, 0.025, 0.03]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.9} />
+      </mesh>
+      <mesh position={[-0.1, 1.67, 0.285]}>
+        <torusGeometry args={[0.055, 0.008, 8, 20]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.15} />
+      </mesh>
+      <mesh position={[0.1, 1.67, 0.285]}>
+        <torusGeometry args={[0.055, 0.008, 8, 20]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.15} />
+      </mesh>
+      <mesh position={[0, 1.67, 0.29]}>
+        <boxGeometry args={[0.09, 0.01, 0.01]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.15} />
+      </mesh>
 
-      <mesh position={[0, 1.84, 0]}>
+      {/* Santa Hat with Drooping Tip */}
+      <mesh position={[0, 1.86, 0]}>
         <cylinderGeometry args={[0.32, 0.33, 0.11, 24]} />
         <meshStandardMaterial color="#ffffff" roughness={0.95} />
       </mesh>
-      <mesh position={[0, 2.11, -0.04]} rotation={[-0.16, 0, 0]} castShadow>
-        <coneGeometry args={[0.29, 0.58, 24]} />
-        <meshPhysicalMaterial color="#b91c1c" roughness={0.7} sheen={0.7} />
+      <mesh position={[0, 2.13, -0.05]} rotation={[-0.22, 0, 0]} castShadow>
+        <coneGeometry args={[0.29, 0.6, 24]} />
+        <meshPhysicalMaterial color="#b91c1c" roughness={0.68} sheen={0.7} />
       </mesh>
-      <mesh position={[0, 2.38, -0.09]}>
-        <sphereGeometry args={[0.09, 14, 14]} />
+      <mesh position={[0, 2.38, -0.14]}>
+        <sphereGeometry args={[0.095, 14, 14]} />
         <meshStandardMaterial color="#ffffff" roughness={0.95} />
       </mesh>
 
-      <mesh position={[-0.5, 1.0, 0]} rotation={[0, 0, 0.35]} castShadow>
-        <cylinderGeometry args={[0.11, 0.1, 0.55, 14]} />
-        <meshPhysicalMaterial color="#b91c1c" roughness={0.7} />
-      </mesh>
-
-      <group position={[0.45, 1.18, 0]} ref={armRef}>
-        <mesh position={[0.18, 0.15, 0]} rotation={[0, 0, -0.6]} castShadow>
-          <cylinderGeometry args={[0.11, 0.1, 0.55, 14]} />
-          <meshPhysicalMaterial color="#b91c1c" roughness={0.7} />
+      {/* Left Arm with White Fur Cuff & Glove */}
+      <group position={[-0.48, 1.04, 0]} rotation={[0, 0, 0.32]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.11, 0.11, 0.52, 14]} />
+          <meshPhysicalMaterial color="#b91c1c" roughness={0.68} />
         </mesh>
-        <mesh position={[0.38, 0.34, 0]}>
+        <mesh position={[0, -0.25, 0]}>
+          <cylinderGeometry args={[0.13, 0.13, 0.09, 14]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.95} />
+        </mesh>
+        <mesh position={[0, -0.34, 0]}>
           <sphereGeometry args={[0.1, 14, 14]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.9} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.85} />
+        </mesh>
+      </group>
+
+      {/* Waving Right Arm with Fur Cuff & Glove */}
+      <group position={[0.45, 1.2, 0]} ref={armRef}>
+        <mesh position={[0.18, 0.15, 0]} rotation={[0, 0, -0.6]} castShadow>
+          <cylinderGeometry args={[0.11, 0.11, 0.52, 14]} />
+          <meshPhysicalMaterial color="#b91c1c" roughness={0.68} />
+        </mesh>
+        <mesh position={[0.32, 0.27, 0]} rotation={[0, 0, -0.6]}>
+          <cylinderGeometry args={[0.13, 0.13, 0.09, 14]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.95} />
+        </mesh>
+        <mesh position={[0.4, 0.35, 0]}>
+          <sphereGeometry args={[0.105, 14, 14]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.85} />
         </mesh>
       </group>
 
@@ -858,13 +940,13 @@ export default function ChristmasScene({ items, onSelectItem }) {
       };
     });
 
-    // Place ₹10 Special Gift Boxes on the velvet tree skirt under the tree
+    // Place ₹10 Special Gift Boxes near Santa & Santa's Bag
     const mappedGifts = gifts.map((item, idx) => {
-      const angle = (idx / Math.max(gifts.length, 1)) * Math.PI * 2 + 0.8;
-      const radius = 1.55 + (idx % 2) * 0.45;
+      const angle = (idx / Math.max(gifts.length, 1)) * Math.PI * 1.4 + 1.9;
+      const radius = 1.15 + (idx % 2) * 0.45;
       return {
         item,
-        position: [Math.cos(angle) * radius, 0.28, Math.sin(angle) * radius],
+        position: [3.0 + Math.cos(angle) * radius, 0.26, 1.35 + Math.sin(angle) * radius],
       };
     });
 

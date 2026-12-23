@@ -292,6 +292,22 @@ export async function rejectAdminItem(id) {
   return data;
 }
 
+export async function deleteAdminItem(id) {
+  const token = getSavedAdminToken();
+  if (!API_BASE) {
+    const updated = getDemoItems().filter((item) => item.id !== id);
+    saveDemoItems(updated);
+    return { ok: true };
+  }
+  const res = await fetch(`${API_BASE}/api/admin/items/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Delete failed');
+  return data;
+}
+
 export async function toggleAdminReveal(revealed) {
   const token = getSavedAdminToken();
   if (!API_BASE) {

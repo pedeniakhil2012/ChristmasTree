@@ -1,6 +1,6 @@
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
@@ -296,6 +296,22 @@ export default {
           .bind(revealed ? 'true' : 'false')
           .run();
         return json({ ok: true, revealed: !!revealed });
+      }
+
+      // Admin: Delete any letter or payment
+      const deleteMatch = path.match(/^\/api\/admin\/items\/([^/]+)$/);
+      if (deleteMatch && request.method === 'DELETE') {
+        if (!(await requireAdmin(request, env))) {
+          return json({ error: 'Unauthorized' }, 401);
+        }
+        const id = deleteMatch[1];
+        const item = await env.DB.prepare('SELECT photo_key, audio_key FROM items WHERE id = ?')
+          .bind(id)
+          .first();
+        if (item?.photo_key) await env.GIFTS_BUCKET.delete(item.photo_key);
+        if (item?.audio_key) await env.GIFTS_BUCKET.delete(item.audio_key);
+        await env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
+        return json({ ok: true });
       }
 
       return json({ error: 'Not found' }, 404);

@@ -9,11 +9,13 @@ import {
   LogOut,
   MailCheck,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import {
   adminLogin,
   approveAdminItem,
   clearAdminToken,
+  deleteAdminItem,
   fetchAdminItems,
   getSavedAdminToken,
   rejectAdminItem,
@@ -80,6 +82,13 @@ export default function AdminModal({ isOpen, onClose, onDataChanged }) {
   const handleReject = async (id) => {
     await rejectAdminItem(id);
     setToast('Payment rejected.');
+    await loadAdminData();
+    onDataChanged?.();
+  };
+
+  const handleDelete = async (id) => {
+    await deleteAdminItem(id);
+    setToast('Letter / payment deleted permanently.');
     await loadAdminData();
     onDataChanged?.();
   };
@@ -242,7 +251,7 @@ export default function AdminModal({ isOpen, onClose, onDataChanged }) {
                           )}
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => handleApprove(item.id)}
@@ -253,9 +262,17 @@ export default function AdminModal({ isOpen, onClose, onDataChanged }) {
                           <button
                             type="button"
                             onClick={() => handleReject(item.id)}
-                            className="flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-950"
+                            className="flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-700"
                           >
                             <Ban className="h-3.5 w-3.5" /> Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id)}
+                            className="flex items-center gap-1 rounded-lg bg-rose-950/70 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-900"
+                            title="Delete permanently"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
                           </button>
                         </div>
                       </div>
@@ -276,7 +293,7 @@ export default function AdminModal({ isOpen, onClose, onDataChanged }) {
                     key={item.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-2.5 text-xs"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <span className="font-semibold text-white">
                         {item.type === 'gift' ? '🎁' : '✉️'} {item.creator_name} → {item.recipient_name}
                       </span>
@@ -285,15 +302,25 @@ export default function AdminModal({ isOpen, onClose, onDataChanged }) {
                       )}
                       <div className="mt-0.5 text-slate-400 line-clamp-1">{item.message}</div>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                        item.status === 'approved'
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                          item.status === 'approved'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id)}
+                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-950/70 hover:text-rose-200"
+                        title="Delete letter or payment"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
