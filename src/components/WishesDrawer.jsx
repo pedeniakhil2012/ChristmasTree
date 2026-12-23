@@ -66,7 +66,6 @@ export default function WishesDrawer({ isOpen, items, revealed, onClose, onSelec
                         {isGift ? 'Special Gift Box' : 'Christmas Letter'} #{idx + 1}
                       </div>
                       <div className="text-xs text-emerald-200/70">
-                        To: {item.recipient_name} •{' '}
                         {item.locked ? 'Sealed till Dec 25' : `From: ${item.creator_name}`}
                       </div>
                     </div>

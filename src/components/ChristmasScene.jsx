@@ -775,7 +775,7 @@ function WinterWorldBackground({ glowTex }) {
 }
 
 // Letters hang directly ON the Christmas tree branches with a golden hook & glowing light!
-function HangingTreeLetter({ item, position, angle, glowTex, onSelect }) {
+function HangingTreeLetter({ item, index, position, angle, glowTex, onSelect }) {
   const [hovered, setHovered] = useState(false);
   const swayRef = useRef();
 
@@ -842,7 +842,7 @@ function HangingTreeLetter({ item, position, angle, glowTex, onSelect }) {
             }}
             className="whitespace-nowrap rounded-full border border-sky-300/60 bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100 shadow-md transition hover:bg-slate-800"
           >
-            ✉️ To: {item.recipient_name} {item.locked ? '🔒' : '✨'}
+            {item.locked ? `✉️ Wish #${index + 1} 🔒` : `✉️ ${item.creator_name} ✨`}
           </button>
         </Html>
       </group>
@@ -850,8 +850,8 @@ function HangingTreeLetter({ item, position, angle, glowTex, onSelect }) {
   );
 }
 
-// ₹10 Special Wrapped Gift Boxes rest on the tree skirt under the tree with a warm glow
-function TreeGiftBox({ item, position, glowTex, onSelect }) {
+// ₹10 Special Wrapped Gift Boxes rest near Santa with a warm glow
+function TreeGiftBox({ item, index, position, glowTex, onSelect }) {
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -910,7 +910,7 @@ function TreeGiftBox({ item, position, glowTex, onSelect }) {
             }}
             className="whitespace-nowrap rounded-full border border-amber-300/60 bg-rose-950/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 shadow-md transition hover:bg-rose-900"
           >
-            🎁 To: {item.recipient_name} {item.locked ? '🔒' : '✨'}
+            {item.locked ? `🎁 Gift #${index + 1} 🔒` : `🎁 ${item.creator_name} ✨`}
           </button>
         </Html>
       </group>
@@ -1006,10 +1006,11 @@ export default function ChristmasScene({ items, bgTheme = 'aurora', onSelectItem
         <RealisticChristmasTree glowTex={glowTex} />
         <SantaClaus giftCount={giftCount} />
 
-        {attachedLetters.map(({ item, position, angle }) => (
+        {attachedLetters.map(({ item, position, angle }, idx) => (
           <HangingTreeLetter
             key={item.id}
             item={item}
+            index={idx}
             position={position}
             angle={angle}
             glowTex={glowTex}
@@ -1017,10 +1018,11 @@ export default function ChristmasScene({ items, bgTheme = 'aurora', onSelectItem
           />
         ))}
 
-        {underTreeGifts.map(({ item, position }) => (
+        {underTreeGifts.map(({ item, position }, idx) => (
           <TreeGiftBox
             key={item.id}
             item={item}
+            index={idx}
             position={position}
             glowTex={glowTex}
             onSelect={onSelectItem}
@@ -1042,9 +1044,9 @@ export default function ChristmasScene({ items, bgTheme = 'aurora', onSelectItem
       <button
         type="button"
         onClick={() => setAutoRotate((v) => !v)}
-        className="absolute bottom-24 right-4 z-20 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-md transition hover:bg-slate-800 sm:bottom-6 sm:right-6"
+        className="absolute bottom-20 right-3 z-20 rounded-full border border-amber-200/20 bg-[#0d2d22]/85 px-3 py-1.5 text-[11px] font-semibold text-amber-100 backdrop-blur-md transition hover:bg-[#144031] sm:bottom-6 sm:right-6 sm:text-xs"
       >
-        {autoRotate ? '🔄 360° Spin: ON' : '⏸️ 360° Spin: OFF'}
+        {autoRotate ? '🔄 360°: ON' : '⏸️ 360°: OFF'}
       </button>
     </div>
   );
