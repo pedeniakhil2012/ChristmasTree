@@ -918,9 +918,17 @@ function TreeGiftBox({ item, position, glowTex, onSelect }) {
   );
 }
 
-export default function ChristmasScene({ items, onSelectItem }) {
+export default function ChristmasScene({ items, bgTheme = 'aurora', onSelectItem }) {
   const [autoRotate, setAutoRotate] = useState(true);
   const glowTex = useMemo(() => createGlowTexture(), []);
+
+  const themeColors = {
+    aurora: { bg: '#051510', fog: '#082018', showAurora: true, showVillage: true },
+    village: { bg: '#081b15', fog: '#0c261d', showAurora: false, showVillage: true },
+    starlight: { bg: '#040a18', fog: '#071224', showAurora: false, showVillage: false },
+    classic: { bg: '#0b261d', fog: '#0f3326', showAurora: false, showVillage: false },
+  };
+  const activeTheme = themeColors[bgTheme] || themeColors.aurora;
 
   const { attachedLetters, underTreeGifts } = useMemo(() => {
     const letters = items.filter((i) => i.type !== 'gift');
@@ -963,8 +971,8 @@ export default function ChristmasScene({ items, onSelectItem }) {
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
         camera={{ position: [0, 3.8, 9.2], fov: 44 }}
       >
-        <color attach="background" args={['#030816']} />
-        <fogExp2 attach="fog" args={['#061124', 0.022]} />
+        <color attach="background" args={[activeTheme.bg]} />
+        <fogExp2 attach="fog" args={[activeTheme.fog, 0.022]} />
 
         {/* High-Contrast Studio/Night Reflections for 4K Metallic & Glass Sheen */}
         <Environment resolution={256}>
@@ -973,8 +981,8 @@ export default function ChristmasScene({ items, onSelectItem }) {
           <Lightformer form="rect" intensity={1.4} color="#fb923c" scale={[10, 5, 1]} position={[8, 3, 6]} />
         </Environment>
 
-        <ambientLight intensity={0.32} color="#93c5fd" />
-        <hemisphereLight args={['#38bdf8', '#0f172a', 0.45]} />
+        <ambientLight intensity={0.34} color="#d1fae5" />
+        <hemisphereLight args={['#6ee7b7', '#062016', 0.45]} />
         <directionalLight
           position={[10, 15, 8]}
           intensity={1.7}
@@ -990,7 +998,7 @@ export default function ChristmasScene({ items, onSelectItem }) {
           shadow-bias={-0.0004}
         />
 
-        <AuroraSky />
+        {activeTheme.showAurora && <AuroraSky />}
         <Stars radius={55} depth={38} count={2400} factor={3.8} saturation={0.35} fade />
         <Snowfall />
 
