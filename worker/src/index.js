@@ -145,22 +145,44 @@ export default {
         return json({ revealed, items });
       }
 
-      // Public: Create a free letter
+      // Public: Create a free letter (with optional audio message)
       if (path === '/api/letters' && request.method === 'POST') {
-        const body = await request.json();
-        const { creator_name, message } = body;
+        const contentType = request.headers.get('content-type') || '';
         const recipient_name = 'Pedeni Akhil';
-        if (!creator_name?.trim() || !message?.trim()) {
+        let creator_name = '';
+        let message = '';
+        let audio = null;
+
+        if (contentType.includes('multipart/form-data')) {
+          const formData = await request.formData();
+          creator_name = String(formData.get('creator_name') || '').trim();
+          message = String(formData.get('message') || '').trim();
+          audio = formData.get('audio');
+        } else {
+          const body = await request.json();
+          creator_name = String(body.creator_name || '').trim();
+          message = String(body.message || '').trim();
+        }
+
+        if (!creator_name || !message) {
           return json({ error: 'Your name and message are required.' }, 400);
         }
 
         const id = crypto.randomUUID();
+        let audio_key = null;
+        if (audio && typeof audio === 'object' && audio.size > 0) {
+          audio_key = `audio/${id}-${audio.name || 'audio.mp3'}`;
+          await env.GIFTS_BUCKET.put(audio_key, await audio.arrayBuffer(), {
+            httpMetadata: { contentType: audio.type || 'audio/mpeg' },
+          });
+        }
+
         const now = new Date().toISOString();
         await env.DB.prepare(
-          `INSERT INTO items (id, type, recipient_name, creator_name, message, amount_inr, status, created_at, approved_at)
-           VALUES (?, 'letter', ?, ?, ?, 0, 'approved', ?, ?)`
+          `INSERT INTO items (id, type, recipient_name, creator_name, message, audio_key, amount_inr, status, created_at, approved_at)
+           VALUES (?, 'letter', ?, ?, ?, ?, 0, 'approved', ?, ?)`
         )
-          .bind(id, recipient_name, creator_name.trim(), message.trim(), now, now)
+          .bind(id, recipient_name, creator_name, message, audio_key, now, now)
           .run();
 
         return json({ ok: true, id }, 201);

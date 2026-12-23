@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Mail, Gift, Music, VolumeX, Shield, Sparkles, Lock, ListChecks, Palette } from 'lucide-react';
+import { Mail, Music, VolumeX, Shield, Sparkles, Lock, ListChecks, Palette } from 'lucide-react';
 import ChristmasScene from './components/ChristmasScene';
 import CreateModal from './components/CreateModal';
 import InspectModal from './components/InspectModal';
 import AdminModal from './components/AdminModal';
 import WishesDrawer from './components/WishesDrawer';
-import { fetchConfig, fetchPublicItems } from './utils/api';
+import { fetchPublicItems } from './utils/api';
 import { musicEngine } from './utils/musicEngine';
 
 const BG_THEMES = [
@@ -16,10 +16,9 @@ const BG_THEMES = [
 ];
 
 export default function App() {
-  const [config, setConfig] = useState(null);
   const [items, setItems] = useState([]);
   const [revealed, setRevealed] = useState(false);
-  const [createTab, setCreateTab] = useState(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [wishesOpen, setWishesOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -29,8 +28,7 @@ export default function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const [cfg, pub] = await Promise.all([fetchConfig(), fetchPublicItems()]);
-      setConfig(cfg);
+      const pub = await fetchPublicItems();
       setItems(pub.items || []);
       setRevealed(!!pub.revealed);
     } catch (err) {
@@ -61,9 +59,8 @@ export default function App() {
       {/* 3D Interactive Scene */}
       <ChristmasScene items={items} bgTheme={bgTheme} onSelectItem={setSelectedItem} />
 
-      {/* Mobile-Friendly Responsive Evergreen Top Bar */}
+      {/* Responsive Evergreen Top Bar */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
-        {/* Title + Badge + Mobile Quick Icons */}
         <div className="flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-200/20 bg-[#0d2d22]/85 px-3 py-1.5 shadow-xl backdrop-blur-md sm:px-4 sm:py-2">
             <span className="text-base sm:text-lg">🎄</span>
@@ -89,7 +86,6 @@ export default function App() {
             </span>
           </div>
 
-          {/* Mobile-only Admin button on top-right so row 1 stays tidy */}
           <button
             type="button"
             onClick={() => setAdminOpen(true)}
@@ -99,9 +95,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* Controls Row: Compact on mobile, full pills on desktop */}
         <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:pb-0">
-          {/* Background Theme */}
           <div className="flex shrink-0 items-center gap-1 rounded-full border border-amber-200/20 bg-[#0d2d22]/85 px-2.5 py-1.5 text-[11px] backdrop-blur-md sm:px-3 sm:text-xs">
             <Palette className="h-3.5 w-3.5 text-amber-200" />
             <select
@@ -118,7 +112,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Background Music */}
           <div className="flex shrink-0 items-center gap-1 rounded-full border border-amber-200/20 bg-[#0d2d22]/85 p-1 backdrop-blur-md">
             <button
               type="button"
@@ -146,7 +139,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Wishes (N) */}
           <button
             type="button"
             onClick={() => setWishesOpen(true)}
@@ -155,7 +147,6 @@ export default function App() {
             <ListChecks className="h-3.5 w-3.5 text-amber-300" /> Wishes ({items.length})
           </button>
 
-          {/* Desktop Admin button */}
           <button
             type="button"
             onClick={() => setAdminOpen(true)}
@@ -166,35 +157,22 @@ export default function App() {
         </div>
       </header>
 
-      {/* Responsive Bottom Action Bar */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3 sm:p-6">
-        <div className="mx-auto grid max-w-md grid-cols-2 gap-2 sm:flex sm:max-w-none sm:justify-center sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setCreateTab('letter')}
-            className="pointer-events-auto flex items-center justify-center gap-1.5 rounded-full border border-amber-200/30 bg-[#b91c1c] px-3 py-2.5 text-xs font-bold text-white shadow-xl transition hover:scale-[1.02] hover:bg-[#dc2626] sm:px-6 sm:py-3 sm:text-sm"
-          >
-            <Mail className="h-4 w-4 shrink-0" />
-            <span className="truncate">Write Letter</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCreateTab('gift')}
-            className="pointer-events-auto flex items-center justify-center gap-1.5 rounded-full border border-amber-300/45 bg-[#991b1b] px-3 py-2.5 text-xs font-bold text-amber-100 shadow-xl transition hover:scale-[1.02] hover:bg-[#b91c1c] sm:px-6 sm:py-3 sm:text-sm"
-          >
-            <Gift className="h-4 w-4 shrink-0 text-amber-300" />
-            <span className="truncate">₹10 Gift Box</span>
-          </button>
-        </div>
+      {/* Single Clean Cranberry-Red CTA at Bottom */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center p-4 sm:p-6">
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="pointer-events-auto flex items-center justify-center gap-2 rounded-full border border-amber-200/30 bg-[#b91c1c] px-6 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-[1.02] hover:bg-[#dc2626]"
+        >
+          <Mail className="h-4 w-4" />
+          <span>Decorate with Letter &amp; Audio →</span>
+        </button>
       </div>
 
       {/* Modals */}
       <CreateModal
-        isOpen={Boolean(createTab)}
-        initialTab={createTab || 'letter'}
-        config={config}
-        onClose={() => setCreateTab(null)}
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
         onCreated={loadData}
       />
 

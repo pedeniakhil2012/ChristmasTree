@@ -3,13 +3,11 @@
 
 const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
 
-const STORAGE_KEY = 'christmas_tree_demo_items_v2';
+const STORAGE_KEY = 'christmas_tree_demo_items_v3';
 const REVEAL_KEY = 'christmas_tree_demo_revealed_v1';
 const ADMIN_TOKEN_KEY = 'christmas_tree_admin_token';
 
 const DEFAULT_CONFIG = {
-  upiId: import.meta.env.VITE_UPI_ID || 'santa.workshop@okaxis',
-  merchantName: 'Christmas Tree Santa',
   revealDate: '2026-12-25T00:00:00+05:30',
 };
 
@@ -25,28 +23,14 @@ const SEED_ITEMS = [
     created_at: '2026-12-23T08:00:00.000Z',
   },
   {
-    id: 'seed-gift-1',
-    type: 'gift',
+    id: 'seed-letter-2',
+    type: 'letter',
     recipient_name: 'Pedeni Akhil',
     creator_name: 'Rohan',
-    email: 'rohan@example.com',
-    message: 'A special wrapped gift box for Pedeni Akhil — open on Christmas Day!',
-    utr_number: '435812904512',
-    amount_inr: 10,
+    message: 'Merry Christmas Akhil! May this year bring you endless joy and success.',
+    amount_inr: 0,
     status: 'approved',
     created_at: '2026-12-23T09:15:00.000Z',
-  },
-  {
-    id: 'seed-gift-pending-1',
-    type: 'gift',
-    recipient_name: 'Pedeni Akhil',
-    creator_name: 'Ananya',
-    email: 'ananya@example.com',
-    message: 'Paid ₹10 for Pedeni Akhil! Hope Santa puts this in the bag soon.',
-    utr_number: '435899112233',
-    amount_inr: 10,
-    status: 'pending',
-    created_at: '2026-12-23T10:30:00.000Z',
   },
 ];
 
@@ -121,15 +105,17 @@ export async function fetchPublicItems() {
   };
 }
 
-export async function createFreeLetter({ recipient_name, creator_name, message }) {
+export async function createFreeLetter({ recipient_name, creator_name, message, audioFile }) {
   if (!API_BASE) {
     const items = getDemoItems();
+    const audioUrl = audioFile ? await fileToDataUrl(audioFile) : null;
     const newItem = {
       id: `letter-${Date.now()}`,
       type: 'letter',
-      recipient_name: recipient_name.trim(),
+      recipient_name: (recipient_name || 'Pedeni Akhil').trim(),
       creator_name: creator_name.trim(),
       message: message.trim(),
+      audioUrl,
       amount_inr: 0,
       status: 'approved',
       created_at: new Date().toISOString(),
@@ -137,10 +123,15 @@ export async function createFreeLetter({ recipient_name, creator_name, message }
     saveDemoItems([newItem, ...items]);
     return { ok: true, id: newItem.id };
   }
+  const formData = new FormData();
+  formData.append('recipient_name', recipient_name || 'Pedeni Akhil');
+  formData.append('creator_name', creator_name);
+  formData.append('message', message);
+  if (audioFile) formData.append('audio', audioFile);
+
   const res = await fetch(`${API_BASE}/api/letters`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipient_name, creator_name, message }),
+    body: formData,
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to save letter');

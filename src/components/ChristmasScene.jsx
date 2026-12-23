@@ -610,7 +610,7 @@ function SantaClaus({ giftCount }) {
         </mesh>
         <Html position={[0, 0.96, 0]} center distanceFactor={10} zIndexRange={[10, 0]}>
           <div className="pointer-events-none whitespace-nowrap rounded-full border border-amber-400/40 bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 shadow-lg">
-            🎅 Santa&apos;s Bag ({giftCount} gifts)
+            🎅 Santa&apos;s Bag
           </div>
         </Html>
       </group>
