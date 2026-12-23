@@ -1,0 +1,25 @@
+name = "christmas-tree-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+UPI_ID = "yourupi@okaxis"
+UPI_MERCHANT_NAME = "Christmas Tree Santa"
+REVEAL_DATE = "2026-12-25T00:00:00+05:30"
+FROM_EMAIL = "Santa <santa@yourdomain.com>"
+
+# Create D1 database with: npx wrangler d1 create christmas_db
+[[d1_databases]]
+binding = "DB"
+database_name = "christmas_db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Create R2 bucket with: npx wrangler r2 bucket create christmas-gifts
+[[r2_buckets]]
+binding = "GIFTS_BUCKET"
+bucket_name = "christmas-gifts"
+
+# Required secrets (set with `npx wrangler secret put <NAME>`):
+# - ADMIN_PASSWORD
+# - ADMIN_TOKEN_SECRET
+# - RESEND_API_KEY (optional, for sending approval emails)
