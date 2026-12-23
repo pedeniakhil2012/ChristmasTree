@@ -17,7 +17,7 @@ import { createFreeLetter, submitPaidGift } from '../utils/api';
 export default function CreateModal({ isOpen, initialTab = 'letter', config, onClose, onCreated }) {
   const [tab, setTab] = useState(initialTab);
   const [giftStep, setGiftStep] = useState(1); // 1 = Details, 2 = Generated QR + UTR + Complete for Verification
-  const [recipientName, setRecipientName] = useState('');
+  const recipientName = 'Pedeni Akhil';
   const [creatorName, setCreatorName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -53,7 +53,6 @@ export default function CreateModal({ isOpen, initialTab = 'letter', config, onC
   };
 
   const resetForm = () => {
-    setRecipientName('');
     setCreatorName('');
     setEmail('');
     setMessage('');
@@ -271,16 +270,11 @@ export default function CreateModal({ isOpen, initialTab = 'letter', config, onC
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  Recipient Name (Public Label)
+                  Recipient
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={recipientName}
-                  onChange={(e) => setRecipientName(e.target.value)}
-                  placeholder="e.g. Maya"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-                />
+                <div className="flex w-full items-center rounded-xl border border-amber-500/40 bg-slate-950 px-3.5 py-2.5 text-sm font-semibold text-amber-200">
+                  🎄 Pedeni Akhil
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-300">

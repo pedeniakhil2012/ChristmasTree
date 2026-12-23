@@ -3,7 +3,7 @@
 
 const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
 
-const STORAGE_KEY = 'christmas_tree_demo_items_v1';
+const STORAGE_KEY = 'christmas_tree_demo_items_v2';
 const REVEAL_KEY = 'christmas_tree_demo_revealed_v1';
 const ADMIN_TOKEN_KEY = 'christmas_tree_admin_token';
 
@@ -17,9 +17,9 @@ const SEED_ITEMS = [
   {
     id: 'seed-letter-1',
     type: 'letter',
-    recipient_name: 'Aarav',
+    recipient_name: 'Pedeni Akhil',
     creator_name: 'Priya',
-    message: 'Wishing you the warmest, brightest Christmas ever! Hope your wishes come true.',
+    message: 'Wishing you the warmest, brightest Christmas ever, Akhil! Hope your wishes come true.',
     amount_inr: 0,
     status: 'approved',
     created_at: '2026-12-23T08:00:00.000Z',
@@ -27,10 +27,10 @@ const SEED_ITEMS = [
   {
     id: 'seed-gift-1',
     type: 'gift',
-    recipient_name: 'Maya',
+    recipient_name: 'Pedeni Akhil',
     creator_name: 'Rohan',
     email: 'rohan@example.com',
-    message: 'A special wrapped gift box from me to you — open on Christmas Day!',
+    message: 'A special wrapped gift box for Pedeni Akhil — open on Christmas Day!',
     utr_number: '435812904512',
     amount_inr: 10,
     status: 'approved',
@@ -39,10 +39,10 @@ const SEED_ITEMS = [
   {
     id: 'seed-gift-pending-1',
     type: 'gift',
-    recipient_name: 'Kabir',
+    recipient_name: 'Pedeni Akhil',
     creator_name: 'Ananya',
     email: 'ananya@example.com',
-    message: 'Paid ₹10 for Kabir! Hope Santa puts this in the bag soon.',
+    message: 'Paid ₹10 for Pedeni Akhil! Hope Santa puts this in the bag soon.',
     utr_number: '435899112233',
     amount_inr: 10,
     status: 'pending',

@@ -148,9 +148,10 @@ export default {
       // Public: Create a free letter
       if (path === '/api/letters' && request.method === 'POST') {
         const body = await request.json();
-        const { recipient_name, creator_name, message } = body;
-        if (!recipient_name?.trim() || !creator_name?.trim() || !message?.trim()) {
-          return json({ error: 'Recipient name, your name, and message are required.' }, 400);
+        const { creator_name, message } = body;
+        const recipient_name = 'Pedeni Akhil';
+        if (!creator_name?.trim() || !message?.trim()) {
+          return json({ error: 'Your name and message are required.' }, 400);
         }
 
         const id = crypto.randomUUID();
@@ -159,7 +160,7 @@ export default {
           `INSERT INTO items (id, type, recipient_name, creator_name, message, amount_inr, status, created_at, approved_at)
            VALUES (?, 'letter', ?, ?, ?, 0, 'approved', ?, ?)`
         )
-          .bind(id, recipient_name.trim(), creator_name.trim(), message.trim(), now, now)
+          .bind(id, recipient_name, creator_name.trim(), message.trim(), now, now)
           .run();
 
         return json({ ok: true, id }, 201);
@@ -168,7 +169,7 @@ export default {
       // Public: Submit a ₹10 special gift box with UTR + optional photo & audio
       if (path === '/api/gifts' && request.method === 'POST') {
         const formData = await request.formData();
-        const recipient_name = String(formData.get('recipient_name') || '').trim();
+        const recipient_name = 'Pedeni Akhil';
         const creator_name = String(formData.get('creator_name') || '').trim();
         const email = String(formData.get('email') || '').trim();
         const message = String(formData.get('message') || '').trim();
