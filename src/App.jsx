@@ -15,9 +15,26 @@ const BG_THEMES = [
   { id: 'classic', label: 'Classic' },
 ];
 
+const REVEAL_TIMESTAMP = Date.parse('2026-12-25T00:00:00+05:30');
+
+function formatCountdown(ms) {
+  if (ms <= 0) return '0s';
+  const totalSec = Math.floor(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  return `${m}m ${s}s`;
+}
+
 export default function App() {
   const [items, setItems] = useState([]);
   const [revealed, setRevealed] = useState(false);
+  const [countdown, setCountdown] = useState(() =>
+    formatCountdown(REVEAL_TIMESTAMP - Date.now())
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [wishesOpen, setWishesOpen] = useState(false);
@@ -50,7 +67,20 @@ export default function App() {
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
 
+    // Live countdown + auto-open for everyone the moment Dec 25 (IST) arrives
+    const tick = setInterval(() => {
+      const remaining = REVEAL_TIMESTAMP - Date.now();
+      if (remaining <= 0) {
+        setCountdown('');
+        loadData();
+        clearInterval(tick);
+      } else {
+        setCountdown(formatCountdown(remaining));
+      }
+    }, 1000);
+
     return () => {
+      clearInterval(tick);
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
       musicEngine.stop();
@@ -96,7 +126,7 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> Dec 25
+                  <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> {countdown ? `Opens in ${countdown}` : 'Dec 25'}
                 </>
               )}
             </span>
