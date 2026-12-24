@@ -215,6 +215,9 @@ export async function onRequest(context) {
       let audio_data = null;
 
       if (audio && typeof audio === 'object' && audio.size > 0) {
+        if (audio.size > 10 * 1024 * 1024) {
+          return json({ error: 'Audio file must be less than 10 MB.' }, 400);
+        }
         const buf = await audio.arrayBuffer();
         if (env.GIFTS_BUCKET) {
           audio_key = `audio/${id}-${audio.name || 'audio.mp3'}`;
@@ -223,7 +226,10 @@ export async function onRequest(context) {
           });
         } else {
           if (buf.byteLength > 1_500_000) {
-            return json({ error: 'Audio file must be under 1.5 MB.' }, 400);
+            return json(
+              { error: 'Files over 1.5 MB require R2 storage (GIFTS_BUCKET) bound in Cloudflare Pages.' },
+              400
+            );
           }
           const mime = audio.type || 'audio/mpeg';
           audio_data = `data:${mime};base64,${arrayBufferToBase64(buf)}`;

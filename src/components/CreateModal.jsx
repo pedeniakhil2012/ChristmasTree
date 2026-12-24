@@ -167,7 +167,7 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-white">Add Voice / Audio Message (Optional)</div>
                 <div className="truncate text-emerald-200/65">
-                  {audioFile ? audioFile.name : 'Upload MP3, WAV, M4A, or OGG'}
+                  {audioFile ? audioFile.name : 'Upload MP3, WAV, M4A, or OGG (Max 10 MB)'}
                 </div>
               </div>
               {audioFile && (
@@ -186,7 +186,17 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
                 type="file"
                 accept="audio/*"
                 className="hidden"
-                onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  if (file && file.size > 10 * 1024 * 1024) {
+                    setError('Audio file must be less than 10 MB.');
+                    e.target.value = '';
+                    setAudioFile(null);
+                    return;
+                  }
+                  setError('');
+                  setAudioFile(file);
+                }}
               />
             </label>
 
