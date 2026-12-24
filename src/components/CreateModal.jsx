@@ -1,49 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import { X, Music, CheckCircle2 } from 'lucide-react';
+import { X, Music, CheckCircle2, Copy } from 'lucide-react';
 import { createFreeLetter } from '../utils/api';
 
 export default function CreateModal({ isOpen, onClose, onCreated }) {
   const recipientName = 'Pedeni Akhil';
   const [creatorName, setCreatorName] = useState('');
-  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [audioFile, setAudioFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [confirmToken, setConfirmToken] = useState('');
+  const [copiedToken, setCopiedToken] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setError('');
-      setSuccessMsg('');
+      setConfirmToken('');
+      setCopiedToken(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  const handleCopyToken = () => {
+    navigator.clipboard?.writeText(confirmToken);
+    setCopiedToken(true);
+    setTimeout(() => setCopiedToken(false), 1800);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccessMsg('');
+    setConfirmToken('');
     setLoading(true);
     try {
-      await createFreeLetter({
+      const res = await createFreeLetter({
         recipient_name: recipientName,
         creator_name: creatorName,
-        email,
         message,
         audioFile,
       });
+      if (!res?.token) {
+        throw new Error('Could not generate confirmation token. Please try again.');
+      }
       setCreatorName('');
-      setEmail('');
       setMessage('');
       setAudioFile(null);
-      setSuccessMsg(
-        'Your wish is on Pedeni Akhil’s tree! A confirmation email has been sent, and your letter stays sealed until December 25.'
-      );
+      setConfirmToken(res.token);
       onCreated?.();
     } catch (err) {
-      setError(err.message || 'Something went wrong.');
+      setError(err.message || 'Submission failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -68,24 +74,50 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
           Free Christmas letter &amp; voice message • Sealed until Dec 25
         </p>
 
-        {successMsg ? (
-          <div className="mt-6 rounded-2xl border border-emerald-400/30 bg-[#082017] p-6 text-center">
-            <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-            <p className="mt-3 text-sm font-medium text-emerald-100">{successMsg}</p>
+        {confirmToken ? (
+          <div className="mt-6 rounded-2xl border border-emerald-400/35 bg-[#082017] p-6 text-center">
+            <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-400" />
+            <h3 className="mt-3 font-display text-xl font-bold text-amber-100">
+              Successfully Submitted!
+            </h3>
+            <p className="mt-1.5 text-xs text-emerald-100/80">
+              Your wish is now on Pedeni Akhil’s tree and stays sealed until December 25.
+            </p>
+
+            <div className="mt-4 rounded-2xl border border-amber-300/30 bg-[#0d2d22] p-3.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-200/80">
+                Your Confirmation Token
+              </div>
+              <div className="mt-1.5 flex items-center justify-center gap-2 font-mono text-lg font-bold tracking-wider text-amber-300">
+                <span>{confirmToken}</span>
+                <button
+                  type="button"
+                  onClick={handleCopyToken}
+                  className="rounded-lg bg-white/10 p-1.5 text-amber-200 hover:bg-white/20"
+                  title="Copy token"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+              </div>
+              {copiedToken && (
+                <div className="mt-1 text-[11px] font-semibold text-emerald-400">Copied!</div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
-                setSuccessMsg('');
+                setConfirmToken('');
                 onClose();
               }}
-              className="mt-4 rounded-full bg-[#b91c1c] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#dc2626]"
+              className="mt-5 rounded-full bg-[#b91c1c] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#dc2626]"
             >
               Back to Tree →
             </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {/* DecoMyTree-style Ivory Ruled-Paper Stationery Card */}
+            {/* Ivory Ruled-Paper Stationery Card */}
             <div
               className="relative rounded-2xl border border-amber-300/40 bg-[#fdf8ec] p-5 text-slate-800 shadow-lg"
               style={{
@@ -129,22 +161,7 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
               </div>
             </div>
 
-            {/* Sender Email for Confirmation */}
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-emerald-200/80">
-                Your Email (For Confirmation)
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-xl border border-white/15 bg-[#082017] px-3.5 py-2.5 text-sm text-white placeholder-emerald-200/40 focus:border-amber-300 focus:outline-none"
-              />
-            </div>
-
-            {/* Optional Voice / Audio Upload for Free Letter */}
+            {/* Optional Voice / Audio Upload */}
             <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-amber-200/30 bg-[#082017] p-3.5 text-xs transition hover:border-amber-300">
               <Music className="h-5 w-5 shrink-0 text-amber-300" />
               <div className="min-w-0 flex-1">
@@ -184,7 +201,7 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
               disabled={loading}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#b91c1c] py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#dc2626] disabled:opacity-50"
             >
-              {loading ? 'Sending...' : 'Hang Wish on Tree →'}
+              {loading ? 'Submitting...' : 'Hang Wish on Tree →'}
             </button>
           </form>
         )}

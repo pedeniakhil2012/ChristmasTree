@@ -118,12 +118,11 @@ export async function fetchPublicItems() {
   return { revealed, items };
 }
 
-export async function createFreeLetter({ recipient_name, creator_name, email, message, audioFile }) {
+export async function createFreeLetter({ recipient_name, creator_name, message, audioFile }) {
   if (await checkRemoteAvailable()) {
     const formData = new FormData();
     formData.append('recipient_name', recipient_name || 'Pedeni Akhil');
     formData.append('creator_name', creator_name);
-    formData.append('email', email || '');
     formData.append('message', message);
     if (audioFile) formData.append('audio', audioFile);
 
@@ -132,18 +131,22 @@ export async function createFreeLetter({ recipient_name, creator_name, email, me
       body: formData,
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to save letter');
+    if (!res.ok || !data.token) {
+      throw new Error(data.error || 'Submission failed: confirmation token could not be generated.');
+    }
     return data;
   }
 
   const items = getDemoItems();
   const audioUrl = audioFile ? await fileToDataUrl(audioFile) : null;
+  const randomCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+  const token = `XMAS-${randomCode.slice(0, 4)}-${randomCode.slice(4, 8)}`;
   const newItem = {
     id: `letter-${Date.now()}`,
     type: 'letter',
     recipient_name: (recipient_name || 'Pedeni Akhil').trim(),
     creator_name: creator_name.trim(),
-    email: (email || '').trim(),
+    confirmation_token: token,
     message: message.trim(),
     audioUrl,
     amount_inr: 0,
@@ -151,7 +154,7 @@ export async function createFreeLetter({ recipient_name, creator_name, email, me
     created_at: new Date().toISOString(),
   };
   saveDemoItems([newItem, ...items]);
-  return { ok: true, id: newItem.id };
+  return { ok: true, id: newItem.id, token };
 }
 
 export function getSavedAdminToken() {

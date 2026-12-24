@@ -1,7 +1,5 @@
 // Cloudflare Pages Function: handles all /api/* routes on the same domain (christmastree-59f.pages.dev/api/...)
-// Automatically initializes D1 tables on first request so no manual SQL setup is needed.
-
-import { connect } from 'cloudflare:sockets';
+// Automatically initializes D1 tables on first request and generates a confirmation token per letter.
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,19 +25,23 @@ async function ensureSchema(db) {
         type TEXT NOT NULL DEFAULT 'letter',
         recipient_name TEXT NOT NULL,
         creator_name TEXT NOT NULL,
-        email TEXT,
+        confirmation_token TEXT,
         message TEXT NOT NULL,
-        photo_key TEXT,
         audio_key TEXT,
         audio_data TEXT,
-        utr_number TEXT,
-        amount_inr INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'approved',
         created_at TEXT NOT NULL,
         approved_at TEXT
       )`
     )
     .run();
+
+  // Ensure confirmation_token exists if table was created by an earlier schema
+  try {
+    await db.prepare(`ALTER TABLE items ADD COLUMN confirmation_token TEXT`).run();
+  } catch {
+    // Column already exists
+  }
 
   await db
     .prepare(
@@ -55,6 +57,15 @@ async function ensureSchema(db) {
     .run();
 
   schemaInitialized = true;
+}
+
+function generateConfirmationToken() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const part1 = Array.from(bytes.slice(0, 4), (b) => chars[b % chars.length]).join('');
+  const part2 = Array.from(bytes.slice(4, 8), (b) => chars[b % chars.length]).join('');
+  return `XMAS-${part1}-${part2}`;
 }
 
 async function signToken(payload, secret) {
@@ -115,119 +126,6 @@ function arrayBufferToBase64(buffer) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
-}
-
-async function sendSmtpEmail(env, { to, subject, html }) {
-  const host = env.SMTP_HOST || 'smtp.mx.cloudflare.net';
-  const port = Number(env.SMTP_PORT || 465);
-  const user = env.SMTP_USER || 'api_token';
-  const pass = env.SMTP_PASS;
-  const fromEmail = env.FROM_EMAIL || 'santa@christmastree.pages.dev';
-
-  if (!pass || !to) {
-    return { sent: false, reason: 'SMTP_PASS not configured or recipient missing' };
-  }
-
-  const socket = connect({ hostname: host, port }, { secureTransport: 'on' });
-  const writer = socket.writable.getWriter();
-  const reader = socket.readable.getReader();
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-
-  const readReply = async () => {
-    let text = '';
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      text += decoder.decode(value, { stream: true });
-      const lines = text.trimEnd().split('\r\n');
-      const last = lines[lines.length - 1] || '';
-      if (/^\d{3}\s/.test(last)) break;
-    }
-    return text;
-  };
-
-  const cmd = async (line) => {
-    await writer.write(encoder.encode(line + '\r\n'));
-    return await readReply();
-  };
-
-  try {
-    await readReply(); // 220 greeting
-    await cmd('EHLO christmastree.pages.dev');
-    const authToken = btoa(`\0${user}\0${pass}`);
-    const authRes = await cmd(`AUTH PLAIN ${authToken}`);
-    if (!authRes.startsWith('235')) {
-      throw new Error(`SMTP AUTH failed: ${authRes}`);
-    }
-    await cmd(`MAIL FROM:<${fromEmail}>`);
-    await cmd(`RCPT TO:<${to}>`);
-    await cmd('DATA');
-
-    const body = [
-      `From: Santa Workshop <${fromEmail}>`,
-      `To: <${to}>`,
-      `Subject: ${subject}`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/html; charset=UTF-8',
-      '',
-      html,
-      '.',
-    ].join('\r\n');
-
-    const dataRes = await cmd(body);
-    await cmd('QUIT');
-    return { sent: dataRes.startsWith('250'), response: dataRes.trim() };
-  } finally {
-    try {
-      writer.releaseLock();
-      reader.releaseLock();
-      await socket.close();
-    } catch {
-      // ignore close errors
-    }
-  }
-}
-
-async function sendLetterNotifications(env, { creator_name, senderEmail, hasAudio }) {
-  const ownerEmail = env.OWNER_EMAIL || 'pedeniakhil@gmail.com';
-  const results = {};
-
-  if (senderEmail) {
-    try {
-      results.sender = await sendSmtpEmail(env, {
-        to: senderEmail,
-        subject: 'Your Christmas Letter is on Pedeni Akhil’s Tree! 🎄',
-        html: `
-          <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;background:#0d2d22;color:#f8fafc;border-radius:16px;">
-            <h2 style="color:#fde68a;">Merry Christmas, ${creator_name}! 🎄</h2>
-            <p>Your Christmas letter${hasAudio ? ' and voice message' : ''} for <strong>Pedeni Akhil</strong> has been hung on the 3D Christmas Tree.</p>
-            <p>Your name and message will stay sealed until <strong>December 25</strong>.</p>
-          </div>
-        `,
-      });
-    } catch (err) {
-      results.sender = { sent: false, error: err.message };
-    }
-  }
-
-  try {
-    results.owner = await sendSmtpEmail(env, {
-      to: ownerEmail,
-      subject: 'New Secret Letter on Your Christmas Tree! ✉️🎄',
-      html: `
-        <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;background:#0d2d22;color:#f8fafc;border-radius:16px;">
-          <h2 style="color:#fde68a;">Ho Ho Ho, Pedeni Akhil! 🎅</h2>
-          <p>Someone just hung a new secret Christmas letter${hasAudio ? ' (with an audio message)' : ''} on your 3D Christmas Tree!</p>
-          <p>The sender and message will unlock on <strong>December 25</strong>.</p>
-        </div>
-      `,
-    });
-  } catch (err) {
-    results.owner = { sent: false, error: err.message };
-  }
-
-  return results;
 }
 
 export async function onRequest(context) {
@@ -292,20 +190,17 @@ export async function onRequest(context) {
       const contentType = request.headers.get('content-type') || '';
       const recipient_name = 'Pedeni Akhil';
       let creator_name = '';
-      let email = '';
       let message = '';
       let audio = null;
 
       if (contentType.includes('multipart/form-data')) {
         const formData = await request.formData();
         creator_name = String(formData.get('creator_name') || '').trim();
-        email = String(formData.get('email') || '').trim();
         message = String(formData.get('message') || '').trim();
         audio = formData.get('audio');
       } else {
         const body = await request.json();
         creator_name = String(body.creator_name || '').trim();
-        email = String(body.email || '').trim();
         message = String(body.message || '').trim();
       }
 
@@ -314,6 +209,7 @@ export async function onRequest(context) {
       }
 
       const id = crypto.randomUUID();
+      const token = generateConfirmationToken();
       let audio_key = null;
       let audio_data = null;
 
@@ -325,7 +221,6 @@ export async function onRequest(context) {
             httpMetadata: { contentType: audio.type || 'audio/mpeg' },
           });
         } else {
-          // Store inline in D1 if R2 is not bound (limit ~1.5MB)
           if (buf.byteLength > 1_500_000) {
             return json({ error: 'Audio file must be under 1.5 MB.' }, 400);
           }
@@ -336,19 +231,13 @@ export async function onRequest(context) {
 
       const now = new Date().toISOString();
       await env.DB.prepare(
-        `INSERT INTO items (id, type, recipient_name, creator_name, email, message, audio_key, audio_data, amount_inr, status, created_at, approved_at)
-         VALUES (?, 'letter', ?, ?, ?, ?, ?, ?, 0, 'approved', ?, ?)`
+        `INSERT INTO items (id, type, recipient_name, creator_name, confirmation_token, message, audio_key, audio_data, status, created_at, approved_at)
+         VALUES (?, 'letter', ?, ?, ?, ?, ?, ?, 'approved', ?, ?)`
       )
-        .bind(id, recipient_name, creator_name, email || null, message, audio_key, audio_data, now, now)
+        .bind(id, recipient_name, creator_name, token, message, audio_key, audio_data, now, now)
         .run();
 
-      const emailResults = await sendLetterNotifications(env, {
-        creator_name,
-        senderEmail: email,
-        hasAudio: Boolean(audio_key || audio_data),
-      });
-
-      return json({ ok: true, id, emailResults }, 201);
+      return json({ ok: true, id, token }, 201);
     }
 
     if (path.startsWith('/api/media/') && request.method === 'GET') {
