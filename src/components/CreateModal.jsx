@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { X, Music, CheckCircle2, Copy } from 'lucide-react';
 import { createFreeLetter } from '../utils/api';
+import { compressAudioIfNeeded } from '../utils/audioCompressor';
 
 export default function CreateModal({ isOpen, onClose, onCreated }) {
   const recipientName = 'Pedeni Akhil';
   const [creatorName, setCreatorName] = useState('');
   const [message, setMessage] = useState('');
   const [audioFile, setAudioFile] = useState(null);
+  const [compressing, setCompressing] = useState(false);
+  const [compressionNote, setCompressionNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmToken, setConfirmToken] = useState('');
@@ -17,6 +20,7 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
       setError('');
       setConfirmToken('');
       setCopiedToken(false);
+      setCompressionNote('');
     }
   }, [isOpen]);
 
@@ -167,15 +171,20 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-white">Add Voice / Audio Message (Optional)</div>
                 <div className="truncate text-emerald-200/65">
-                  {audioFile ? audioFile.name : 'Upload MP3, WAV, M4A, or OGG (Max 10 MB)'}
+                  {compressing
+                    ? 'Compressing audio to fit under 10 MB...'
+                    : audioFile
+                    ? `${audioFile.name}${compressionNote ? ` (${compressionNote})` : ''}`
+                    : 'Upload MP3, WAV, M4A, or OGG (Auto-compresses if > 10 MB)'}
                 </div>
               </div>
-              {audioFile && (
+              {audioFile && !compressing && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
                     setAudioFile(null);
+                    setCompressionNote('');
                   }}
                   className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-white/20"
                 >
@@ -186,16 +195,30 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
                 type="file"
                 accept="audio/*"
                 className="hidden"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0] || null;
-                  if (file && file.size > 10 * 1024 * 1024) {
-                    setError('Audio file must be less than 10 MB.');
-                    e.target.value = '';
-                    setAudioFile(null);
+                  if (!file) return;
+                  setError('');
+                  setCompressionNote('');
+                  if (file.size <= 10 * 1024 * 1024) {
+                    setAudioFile(file);
                     return;
                   }
-                  setError('');
-                  setAudioFile(file);
+                  setCompressing(true);
+                  try {
+                    const result = await compressAudioIfNeeded(file);
+                    setAudioFile(result.file);
+                    if (result.compressed) {
+                      const mb = (result.newSize / (1024 * 1024)).toFixed(2);
+                      setCompressionNote(`Compressed to ${mb} MB`);
+                    }
+                  } catch (err) {
+                    e.target.value = '';
+                    setAudioFile(null);
+                    setError(err.message || 'Could not compress audio under 10 MB.');
+                  } finally {
+                    setCompressing(false);
+                  }
                 }}
               />
             </label>
@@ -208,10 +231,10 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || compressing}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#b91c1c] py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#dc2626] disabled:opacity-50"
             >
-              {loading ? 'Submitting...' : 'Hang Wish on Tree →'}
+              {compressing ? 'Compressing Audio...' : loading ? 'Submitting...' : 'Hang Wish on Tree →'}
             </button>
           </form>
         )}
