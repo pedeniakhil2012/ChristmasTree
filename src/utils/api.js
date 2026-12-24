@@ -1,5 +1,5 @@
-// API client supporting Cloudflare Worker backend (via VITE_API_URL)
-// with automatic localStorage demo fallback for instant local preview.
+// API client: automatically uses Cloudflare Pages Functions (/api/*) or VITE_API_URL
+// when D1 is bound, and falls back to localStorage demo mode when offline/unbound.
 
 const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
 
@@ -34,6 +34,19 @@ const SEED_ITEMS = [
   },
 ];
 
+let remoteAvailable = null;
+
+async function checkRemoteAvailable() {
+  if (remoteAvailable !== null) return remoteAvailable;
+  try {
+    const res = await fetch(`${API_BASE}/api/config`);
+    remoteAvailable = res.ok;
+  } catch {
+    remoteAvailable = false;
+  }
+  return remoteAvailable;
+}
+
 function getDemoItems() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) {
@@ -61,130 +74,82 @@ function fileToDataUrl(file) {
   });
 }
 
-export function isRemoteBackend() {
-  return Boolean(API_BASE);
-}
-
 export async function fetchConfig() {
-  if (!API_BASE) {
-    return { ...DEFAULT_CONFIG, revealed: isDemoRevealed() };
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/config`);
+    if (res.ok) return res.json();
   }
-  const res = await fetch(`${API_BASE}/api/config`);
-  if (!res.ok) throw new Error('Failed to load config');
-  return res.json();
+  return { ...DEFAULT_CONFIG, revealed: isDemoRevealed() };
 }
 
 export async function fetchPublicItems() {
-  if (!API_BASE) {
-    const revealed = isDemoRevealed();
-    const items = getDemoItems()
-      .filter((i) => i.status === 'approved')
-      .map((item) =>
-        revealed
-          ? { ...item, locked: false }
-          : {
-              id: item.id,
-              type: item.type,
-              recipient_name: item.recipient_name,
-              created_at: item.created_at,
-              locked: true,
-            }
-      );
-    return { revealed, items };
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/items`);
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        revealed: data.revealed,
+        items: data.items.map((item) => ({
+          ...item,
+          audioUrl: item.audioUrl
+            ? item.audioUrl.startsWith('data:')
+              ? item.audioUrl
+              : `${API_BASE}${item.audioUrl}`
+            : null,
+        })),
+      };
+    }
   }
-  const res = await fetch(`${API_BASE}/api/items`);
-  if (!res.ok) throw new Error('Failed to fetch items');
-  const data = await res.json();
-  return {
-    revealed: data.revealed,
-    items: data.items.map((item) => ({
-      ...item,
-      photoUrl: item.photoUrl ? `${API_BASE}${item.photoUrl}` : null,
-      audioUrl: item.audioUrl ? `${API_BASE}${item.audioUrl}` : null,
-    })),
-  };
+
+  const revealed = isDemoRevealed();
+  const items = getDemoItems()
+    .filter((i) => i.status === 'approved')
+    .map((item) =>
+      revealed
+        ? { ...item, locked: false }
+        : {
+            id: item.id,
+            type: item.type,
+            recipient_name: item.recipient_name,
+            created_at: item.created_at,
+            locked: true,
+          }
+    );
+  return { revealed, items };
 }
 
 export async function createFreeLetter({ recipient_name, creator_name, message, audioFile }) {
-  if (!API_BASE) {
-    const items = getDemoItems();
-    const audioUrl = audioFile ? await fileToDataUrl(audioFile) : null;
-    const newItem = {
-      id: `letter-${Date.now()}`,
-      type: 'letter',
-      recipient_name: (recipient_name || 'Pedeni Akhil').trim(),
-      creator_name: creator_name.trim(),
-      message: message.trim(),
-      audioUrl,
-      amount_inr: 0,
-      status: 'approved',
-      created_at: new Date().toISOString(),
-    };
-    saveDemoItems([newItem, ...items]);
-    return { ok: true, id: newItem.id };
-  }
-  const formData = new FormData();
-  formData.append('recipient_name', recipient_name || 'Pedeni Akhil');
-  formData.append('creator_name', creator_name);
-  formData.append('message', message);
-  if (audioFile) formData.append('audio', audioFile);
+  if (await checkRemoteAvailable()) {
+    const formData = new FormData();
+    formData.append('recipient_name', recipient_name || 'Pedeni Akhil');
+    formData.append('creator_name', creator_name);
+    formData.append('message', message);
+    if (audioFile) formData.append('audio', audioFile);
 
-  const res = await fetch(`${API_BASE}/api/letters`, {
-    method: 'POST',
-    body: formData,
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to save letter');
-  return data;
-}
-
-export async function submitPaidGift({
-  recipient_name,
-  creator_name,
-  email,
-  message,
-  utr_number,
-  photoFile,
-  audioFile,
-}) {
-  if (!API_BASE) {
-    const items = getDemoItems();
-    const photoUrl = photoFile ? await fileToDataUrl(photoFile) : null;
-    const audioUrl = audioFile ? await fileToDataUrl(audioFile) : null;
-    const newItem = {
-      id: `gift-${Date.now()}`,
-      type: 'gift',
-      recipient_name: recipient_name.trim(),
-      creator_name: creator_name.trim(),
-      email: email.trim(),
-      message: message.trim(),
-      utr_number: utr_number.trim().toUpperCase(),
-      photoUrl,
-      audioUrl,
-      amount_inr: 10,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    };
-    saveDemoItems([newItem, ...items]);
-    return { ok: true, id: newItem.id, status: 'pending' };
+    const res = await fetch(`${API_BASE}/api/letters`, {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to save letter');
+    return data;
   }
 
-  const formData = new FormData();
-  formData.append('recipient_name', recipient_name);
-  formData.append('creator_name', creator_name);
-  formData.append('email', email);
-  formData.append('message', message);
-  formData.append('utr_number', utr_number);
-  if (photoFile) formData.append('photo', photoFile);
-  if (audioFile) formData.append('audio', audioFile);
-
-  const res = await fetch(`${API_BASE}/api/gifts`, {
-    method: 'POST',
-    body: formData,
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to submit gift');
-  return data;
+  const items = getDemoItems();
+  const audioUrl = audioFile ? await fileToDataUrl(audioFile) : null;
+  const newItem = {
+    id: `letter-${Date.now()}`,
+    type: 'letter',
+    recipient_name: (recipient_name || 'Pedeni Akhil').trim(),
+    creator_name: creator_name.trim(),
+    message: message.trim(),
+    audioUrl,
+    amount_inr: 0,
+    status: 'approved',
+    created_at: new Date().toISOString(),
+  };
+  saveDemoItems([newItem, ...items]);
+  return { ok: true, id: newItem.id };
 }
 
 export function getSavedAdminToken() {
@@ -196,124 +161,84 @@ export function clearAdminToken() {
 }
 
 export async function adminLogin(password) {
-  if (!API_BASE) {
-    if (password !== 'santa2026') {
-      throw new Error('Invalid admin password (demo password: santa2026)');
-    }
-    const token = 'demo-admin-token';
-    localStorage.setItem(ADMIN_TOKEN_KEY, token);
-    return { token };
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Login failed');
+    localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+    return data;
   }
-  const res = await fetch(`${API_BASE}/api/admin/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Login failed');
-  localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
-  return data;
+
+  if (password !== 'santa2026') {
+    throw new Error('Invalid admin password (demo password: santa2026)');
+  }
+  const token = 'demo-admin-token';
+  localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  return { token };
 }
 
 export async function fetchAdminItems() {
   const token = getSavedAdminToken();
-  if (!API_BASE) {
-    if (token !== 'demo-admin-token') throw new Error('Unauthorized');
-    return { revealed: isDemoRevealed(), items: getDemoItems() };
-  }
-  const res = await fetch(`${API_BASE}/api/admin/items`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Unauthorized');
-  return {
-    revealed: data.revealed,
-    items: data.items.map((item) => ({
-      ...item,
-      photoUrl: item.photo_key ? `${API_BASE}/api/media/${encodeURIComponent(item.photo_key)}` : null,
-      audioUrl: item.audio_key ? `${API_BASE}/api/media/${encodeURIComponent(item.audio_key)}` : null,
-    })),
-  };
-}
-
-export async function approveAdminItem(id) {
-  const token = getSavedAdminToken();
-  if (!API_BASE) {
-    const items = getDemoItems();
-    let approvedItem = null;
-    const updated = items.map((item) => {
-      if (item.id === id) {
-        approvedItem = { ...item, status: 'approved', approved_at: new Date().toISOString() };
-        return approvedItem;
-      }
-      return item;
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/admin/items`, {
+      headers: { Authorization: `Bearer ${token}` },
     });
-    saveDemoItems(updated);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Unauthorized');
     return {
-      ok: true,
-      demoEmailPreview: approvedItem
-        ? `Email queued to ${approvedItem.email}: "Your ₹10 payment (UTR: ${approvedItem.utr_number}) is received! We have added your gift for ${approvedItem.recipient_name} in Santa's bag!"`
-        : null,
+      revealed: data.revealed,
+      items: data.items.map((item) => ({
+        ...item,
+        audioUrl: item.audioUrl
+          ? item.audioUrl.startsWith('data:')
+            ? item.audioUrl
+            : `${API_BASE}${item.audioUrl}`
+          : null,
+      })),
     };
   }
-  const res = await fetch(`${API_BASE}/api/admin/items/${id}/approve`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Approval failed');
-  return data;
-}
 
-export async function rejectAdminItem(id) {
-  const token = getSavedAdminToken();
-  if (!API_BASE) {
-    const updated = getDemoItems().map((item) =>
-      item.id === id ? { ...item, status: 'rejected' } : item
-    );
-    saveDemoItems(updated);
-    return { ok: true };
-  }
-  const res = await fetch(`${API_BASE}/api/admin/items/${id}/reject`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Rejection failed');
-  return data;
+  if (token !== 'demo-admin-token') throw new Error('Unauthorized');
+  return { revealed: isDemoRevealed(), items: getDemoItems() };
 }
 
 export async function deleteAdminItem(id) {
   const token = getSavedAdminToken();
-  if (!API_BASE) {
-    const updated = getDemoItems().filter((item) => item.id !== id);
-    saveDemoItems(updated);
-    return { ok: true };
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/admin/items/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Delete failed');
+    return data;
   }
-  const res = await fetch(`${API_BASE}/api/admin/items/${id}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Delete failed');
-  return data;
+
+  const updated = getDemoItems().filter((item) => item.id !== id);
+  saveDemoItems(updated);
+  return { ok: true };
 }
 
 export async function toggleAdminReveal(revealed) {
   const token = getSavedAdminToken();
-  if (!API_BASE) {
-    localStorage.setItem(REVEAL_KEY, revealed ? 'true' : 'false');
-    return { ok: true, revealed };
+  if (await checkRemoteAvailable()) {
+    const res = await fetch(`${API_BASE}/api/admin/reveal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ revealed }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to update reveal state');
+    return data;
   }
-  const res = await fetch(`${API_BASE}/api/admin/reveal`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ revealed }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to update reveal state');
-  return data;
+
+  localStorage.setItem(REVEAL_KEY, revealed ? 'true' : 'false');
+  return { ok: true, revealed };
 }
