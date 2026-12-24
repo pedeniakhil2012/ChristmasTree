@@ -5,6 +5,7 @@ import { createFreeLetter } from '../utils/api';
 export default function CreateModal({ isOpen, onClose, onCreated }) {
   const recipientName = 'Pedeni Akhil';
   const [creatorName, setCreatorName] = useState('');
+  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [audioFile, setAudioFile] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -29,14 +30,16 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
       await createFreeLetter({
         recipient_name: recipientName,
         creator_name: creatorName,
+        email,
         message,
         audioFile,
       });
       setCreatorName('');
+      setEmail('');
       setMessage('');
       setAudioFile(null);
       setSuccessMsg(
-        'Your wish is on Pedeni Akhil’s tree! Your name, letter & audio stay sealed until December 25.'
+        'Your wish is on Pedeni Akhil’s tree! A confirmation email has been sent, and your letter stays sealed until December 25.'
       );
       onCreated?.();
     } catch (err) {
@@ -124,6 +127,21 @@ export default function CreateModal({ isOpen, onClose, onCreated }) {
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Sender Email for Confirmation */}
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-emerald-200/80">
+                Your Email (For Confirmation)
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-xl border border-white/15 bg-[#082017] px-3.5 py-2.5 text-sm text-white placeholder-emerald-200/40 focus:border-amber-300 focus:outline-none"
+              />
             </div>
 
             {/* Optional Voice / Audio Upload for Free Letter */}

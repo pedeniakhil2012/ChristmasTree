@@ -118,11 +118,12 @@ export async function fetchPublicItems() {
   return { revealed, items };
 }
 
-export async function createFreeLetter({ recipient_name, creator_name, message, audioFile }) {
+export async function createFreeLetter({ recipient_name, creator_name, email, message, audioFile }) {
   if (await checkRemoteAvailable()) {
     const formData = new FormData();
     formData.append('recipient_name', recipient_name || 'Pedeni Akhil');
     formData.append('creator_name', creator_name);
+    formData.append('email', email || '');
     formData.append('message', message);
     if (audioFile) formData.append('audio', audioFile);
 
@@ -142,6 +143,7 @@ export async function createFreeLetter({ recipient_name, creator_name, message, 
     type: 'letter',
     recipient_name: (recipient_name || 'Pedeni Akhil').trim(),
     creator_name: creator_name.trim(),
+    email: (email || '').trim(),
     message: message.trim(),
     audioUrl,
     amount_inr: 0,
