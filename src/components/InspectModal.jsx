@@ -30,7 +30,7 @@ export default function InspectModal({ item, onClose }) {
               {isGift ? '🎁 Special Wrapped Gift Box' : '✉️ Tree Ornament Letter'}
             </span>
             <h3 className="mt-1 font-display text-xl font-bold text-white">
-              To: {item.recipient_name}
+              From: {item.creator_name || 'Friend'}
             </h3>
           </div>
         </div>

@@ -111,6 +111,7 @@ export async function fetchPublicItems() {
             id: item.id,
             type: item.type,
             recipient_name: item.recipient_name,
+            creator_name: item.creator_name,
             created_at: item.created_at,
             locked: true,
           }

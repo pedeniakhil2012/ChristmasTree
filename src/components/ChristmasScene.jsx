@@ -842,7 +842,7 @@ function HangingTreeLetter({ item, index, position, angle, glowTex, onSelect }) 
             }}
             className="whitespace-nowrap rounded-full border border-sky-300/60 bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100 shadow-md transition hover:bg-slate-800"
           >
-            {item.locked ? `✉️ Wish #${index + 1} 🔒` : `✉️ ${item.creator_name} ✨`}
+            {`✉️ ${item.creator_name || 'Friend'} ${item.locked ? '🔒' : '✨'}`}
           </button>
         </Html>
       </group>
