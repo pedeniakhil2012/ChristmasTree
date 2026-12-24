@@ -102,6 +102,14 @@ class ChristmasMusicEngine {
     this.scheduleNext();
   }
 
+  resumeIfNeeded() {
+    if (this.isPlaying && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    } else if (this.isPlaying && !this.ctx) {
+      this.start(this.songKey);
+    }
+  }
+
   stop() {
     this.isPlaying = false;
     if (this.timer) {

@@ -22,7 +22,7 @@ export default function App() {
   const [selectedItem, setSelectedItem] = useState(null);
   const [wishesOpen, setWishesOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
-  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(true);
   const [songKey, setSongKey] = useState('jingle');
   const [bgTheme, setBgTheme] = useState('aurora');
 
@@ -38,7 +38,23 @@ export default function App() {
 
   useEffect(() => {
     loadData();
-    return () => musicEngine.stop();
+    try {
+      musicEngine.start('jingle');
+    } catch {
+      // Browser may block AudioContext until first gesture
+    }
+
+    const unlockAudio = () => {
+      musicEngine.resumeIfNeeded();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      musicEngine.stop();
+    };
   }, [loadData]);
 
   const handleToggleMusic = () => {
