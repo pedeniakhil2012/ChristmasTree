@@ -157,9 +157,15 @@ async function sendSmtpAlert(env, { subject, html }) {
   const user = env.SMTP_USER || 'api_token';
   const pass = env.SMTP_PASS;
   const fromEmail = env.FROM_EMAIL || 'security@smartcam.pages.dev';
-  const toEmail = env.OWNER_EMAIL || 'pedeniakhil@gmail.com';
+  const rawRecipients =
+    env.OWNER_EMAIL ||
+    'kavitapedeni@gmail.com,pedeniakhil@gmail.com,pedenilokesam1980@gmail.com';
+  const recipients = rawRecipients
+    .split(',')
+    .map((e) => e.trim())
+    .filter(Boolean);
 
-  if (!pass || !toEmail) {
+  if (!pass || !recipients.length) {
     return { sent: false, reason: 'SMTP_PASS or OWNER_EMAIL not configured' };
   }
 
@@ -193,12 +199,14 @@ async function sendSmtpAlert(env, { subject, html }) {
     const authRes = await cmd(`AUTH PLAIN ${btoa(`\0${user}\0${pass}`)}`);
     if (!authRes.startsWith('235')) throw new Error(`SMTP AUTH failed: ${authRes}`);
     await cmd(`MAIL FROM:<${fromEmail}>`);
-    await cmd(`RCPT TO:<${toEmail}>`);
+    for (const rcpt of recipients) {
+      await cmd(`RCPT TO:<${rcpt}>`);
+    }
     await cmd('DATA');
 
     const payload = [
       `From: SmartCam AI Security <${fromEmail}>`,
-      `To: <${toEmail}>`,
+      `To: ${recipients.map((r) => `<${r}>`).join(', ')}`,
       `Subject: ${subject}`,
       'MIME-Version: 1.0',
       'Content-Type: text/html; charset=UTF-8',
