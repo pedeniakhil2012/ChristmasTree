@@ -152,11 +152,11 @@ function arrayBufferToBase64(buffer) {
 }
 
 async function sendSmtpAlert(env, { subject, html }) {
-  const host = env.SMTP_HOST || 'smtp.mx.cloudflare.net';
+  const host = (env.SMTP_HOST || 'smtp.mx.cloudflare.net').trim();
   const port = Number(env.SMTP_PORT || 465);
-  const user = env.SMTP_USER || 'api_token';
-  const pass = env.SMTP_PASS;
-  const fromEmail = env.FROM_EMAIL || 'security@smartcam.pages.dev';
+  const user = (env.SMTP_USER || 'api_token').trim();
+  const pass = (env.SMTP_PASS || '').trim();
+  const fromEmail = (env.FROM_EMAIL || 'security@smartcam.pages.dev').trim();
   const rawRecipients =
     env.OWNER_EMAIL ||
     'kavitapedeni@gmail.com,pedeniakhil@gmail.com,pedenilokesam1980@gmail.com';
