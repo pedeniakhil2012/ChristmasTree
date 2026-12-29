@@ -96,6 +96,42 @@ export async function verifyFace(descriptor) {
   return { ok: true, token, name: best.name, distance: bestDist };
 }
 
+export async function reportFailedLogin({ photoBlob, reason }) {
+  if (await isRemoteReady()) {
+    const formData = new FormData();
+    formData.append('reason', reason || 'Unrecognized face');
+    if (photoBlob) formData.append('file', photoBlob, 'failed-login.jpg');
+    const res = await fetch('/api/auth/failed-login', {
+      method: 'POST',
+      body: formData,
+    });
+    return res.json().catch(() => ({}));
+  }
+
+  if (photoBlob) {
+    const url = await blobToDataUrl(photoBlob);
+    const items = JSON.parse(localStorage.getItem(DEMO_CAPTURES_KEY) || '[]');
+    const now = new Date();
+    const detected_at_ist = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    }).format(now);
+    const item = {
+      id: `cap-${Date.now()}`,
+      kind: 'photo',
+      is_anomaly: true,
+      detection_label: `Failed Login: ${reason || 'Unrecognized face'}`,
+      detected_at_ist,
+      created_at: now.toISOString(),
+      email_sent: false,
+      url,
+    };
+    localStorage.setItem(DEMO_CAPTURES_KEY, JSON.stringify([item, ...items].slice(0, 60)));
+  }
+  return { ok: true };
+}
+
 export async function pushCameraFrame({ frame, cameraKey }) {
   if (await isRemoteReady()) {
     const res = await fetch('/api/camera/frame', {

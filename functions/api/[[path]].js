@@ -305,6 +305,78 @@ export async function onRequest(context) {
       return json({ ok: true, token, name: bestMatch.name, distance: bestDist });
     }
 
+    // 3b. Failed Face Login Alert: Save photo & send immediate SMTP email with intruder photo
+    if (path === '/api/auth/failed-login' && request.method === 'POST') {
+      const formData = await request.formData();
+      const reason = String(formData.get('reason') || 'Unrecognized face tried to log in');
+      const file = formData.get('file');
+      const now = new Date();
+      const detected_at_ist = formatIST(now);
+      const id = crypto.randomUUID();
+
+      let r2_key = null;
+      let inline_data = null;
+      let dataUrlForEmail = '';
+
+      if (file && typeof file === 'object') {
+        const buf = await file.arrayBuffer();
+        const b64 = arrayBufferToBase64(buf);
+        dataUrlForEmail = `data:image/jpeg;base64,${b64}`;
+        if (env.MEDIA_BUCKET) {
+          r2_key = `captures/${id}.jpg`;
+          await env.MEDIA_BUCKET.put(r2_key, buf, {
+            httpMetadata: { contentType: 'image/jpeg' },
+          });
+        } else if (buf.byteLength <= 1_500_000) {
+          inline_data = dataUrlForEmail;
+        }
+      }
+
+      let email_sent = 0;
+      try {
+        const emailRes = await sendSmtpAlert(env, {
+          subject: `⚠️ Failed Face Login Attempt at ${detected_at_ist}`,
+          html: `
+            <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;">
+              <h2 style="color:#dc2626;margin-top:0;">⚠️ Unauthorized / Failed Login Attempt</h2>
+              <p><strong>Reason:</strong> ${reason}</p>
+              <p><strong>Date &amp; Time (IST):</strong> ${detected_at_ist}</p>
+              ${
+                dataUrlForEmail
+                  ? `<div style="margin-top:16px;"><p style="font-size:12px;color:#475569;">Photo of person trying to log in:</p><img src="${dataUrlForEmail}" alt="Failed login face" style="max-width:100%;border-radius:12px;border:1px solid #cbd5e1;" /></div>`
+                  : ''
+              }
+              <p style="margin-top:16px;">
+                <a href="${url.origin}" style="display:inline-block;padding:10px 18px;background:#0f172a;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                  Open SmartCam Security
+                </a>
+              </p>
+            </div>
+          `,
+        });
+        if (emailRes.sent) email_sent = 1;
+      } catch {
+        // ignore SMTP errors
+      }
+
+      await env.DB.prepare(
+        `INSERT INTO captures (id, kind, is_anomaly, detection_label, r2_key, inline_data, mime_type, detected_at_ist, created_at, email_sent)
+         VALUES (?, 'photo', 1, ?, ?, ?, 'image/jpeg', ?, ?, ?)`
+      )
+        .bind(
+          id,
+          `Failed Login: ${reason}`,
+          r2_key,
+          inline_data,
+          detected_at_ist,
+          now.toISOString(),
+          email_sent
+        )
+        .run();
+
+      return json({ ok: true, id, email_sent: !!email_sent });
+    }
+
     // 4. Phone Camera APK: Push live frame + pull remote camera commands
     if (path === '/api/camera/frame' && request.method === 'POST') {
       if (!requireCamera(request, env)) {
