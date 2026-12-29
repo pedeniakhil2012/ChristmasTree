@@ -1,0 +1,8 @@
+{
+  "appId": "com.pedeniakhil.smartcam",
+  "appName": "SmartCam AI",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
