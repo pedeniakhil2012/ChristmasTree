@@ -19,7 +19,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Ready to stream to Cloudflare"
+        android:text="Tap video to focus • Screen stays awake"
         android:textColor="#475569"
         android:textSize="13sp" />
 
@@ -29,6 +29,7 @@
         android:layout_height="0dp"
         android:layout_marginTop="12dp"
         android:layout_weight="1"
+        android:keepScreenOn="true"
         android:background="#0F172A" />
 
     <EditText

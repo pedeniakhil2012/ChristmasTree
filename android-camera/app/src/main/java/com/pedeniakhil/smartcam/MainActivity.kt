@@ -1,6 +1,7 @@
 package com.pedeniakhil.smartcam
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.graphics.Rect
@@ -10,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Size
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -20,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -50,6 +54,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
@@ -60,7 +65,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etCameraKey: EditText
     private lateinit var btnToggle: Button
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .writeTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build()
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -100,8 +109,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep phone screen & CPU awake until the app is closed
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_main)
 
         previewView = findViewById(R.id.previewView)
@@ -110,6 +122,14 @@ class MainActivity : AppCompatActivity() {
         etCameraKey = findViewById(R.id.etCameraKey)
         btnToggle = findViewById(R.id.btnToggleStream)
 
+        // Manual Tap-to-Focus on the preview
+        previewView.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP) {
+                triggerFocusAt(event.x, event.y)
+            }
+            true
+        }
+
         btnToggle.setOnClickListener {
             if (isStreaming) {
                 stopCamera()
@@ -117,6 +137,21 @@ class MainActivity : AppCompatActivity() {
                 checkPermissionsAndStart()
             }
         }
+    }
+
+    private fun triggerFocusAt(x: Float, y: Float) {
+        val cam = camera ?: return
+        val factory = previewView.meteringPointFactory
+        val point = factory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(
+            point,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+        )
+            .setAutoCancelDuration(5, TimeUnit.SECONDS)
+            .build()
+
+        cam.cameraControl.startFocusAndMetering(action)
+        tvStatus.text = "Manual Focus set • Auto-focus active"
     }
 
     private fun checkPermissionsAndStart() {
@@ -134,7 +169,7 @@ class MainActivity : AppCompatActivity() {
     private fun startCamera() {
         isStreaming = true
         btnToggle.text = "Stop AI Security Camera"
-        tvStatus.text = "LIVE AI Monitoring (High FPS)"
+        tvStatus.text = "LIVE AI • Screen Awake • Tap to Focus"
 
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -167,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val recorder = Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.HD))
+            .setQualitySelector(QualitySelector.from(Quality.SD))
             .build()
         videoCapture = VideoCapture.withOutput(recorder)
 
@@ -184,6 +219,11 @@ class MainActivity : AppCompatActivity() {
         camera = provider.bindToLifecycle(this, selector, preview, videoCapture, analysis)
         camera?.cameraControl?.enableTorch(torchEnabled)
         camera?.cameraControl?.setZoomRatio(currentZoom)
+
+        // Trigger initial center auto-focus
+        previewView.post {
+            triggerFocusAt(previewView.width / 2f, previewView.height / 2f)
+        }
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -197,13 +237,13 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         frameCounter++
 
-        // Fast direct YUV -> JPEG (no slow Bitmap decode/scale)
-        val jpegBytes = imageProxyToJpegFast(imageProxy, 72)
+        // Fast, lightweight 60% JPEG for zero-lag streaming
+        val jpegBytes = imageProxyToJpegFast(imageProxy, 60)
         if (jpegBytes != null) {
             latestJpegBytes = jpegBytes
         }
 
-        // 1. Push live frame every ~200ms (~5 FPS) without piling up requests
+        // 1. Push live frame every ~200ms (~5 FPS) without piling up
         if (now - lastFramePushMs >= 200 && jpegBytes != null && isPushingFrame.compareAndSet(false, true)) {
             lastFramePushMs = now
             pushLiveFrame(jpegBytes)
@@ -225,7 +265,6 @@ class MainActivity : AppCompatActivity() {
                         mainHandler.post {
                             tvStatus.text = "Alert: $label detected! Sending email..."
                         }
-                        // Send photo + email immediately (~0.3s)
                         uploadPhotoBytes(jpegBytes, isAnomaly = true, label = "$label Detected")
                         recordShortClip("$label Detected")
                     } else if (now - lastPeriodicMs > 60_000 && jpegBytes != null) {
@@ -414,6 +453,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         stopCamera()
         cameraExecutor.shutdown()
     }
