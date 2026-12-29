@@ -15,6 +15,8 @@ import { fetchAuthStatus, registerFace, reportFailedLogin, verifyFace } from '..
 export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const verifyingRef = useRef(false);
+  const lastFailAlertRef = useRef(0);
 
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [hasFaces, setHasFaces] = useState(true);
@@ -22,6 +24,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
   const [name, setName] = useState('Pedeni Akhil');
   const [setupPin, setSetupPin] = useState('');
   const [status, setStatus] = useState('Loading Face Recognition AI...');
+  const [faceDetected, setFaceDetected] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [welcomeUser, setWelcomeUser] = useState(null);
@@ -56,7 +59,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
         }
         setStatus(
           auth.hasFaces
-            ? 'Look at the camera and tap Scan Face to Login.'
+            ? 'Looking for your face automatically...'
             : 'No face registered yet. Register your face with Setup PIN.'
         );
       } catch (err) {
@@ -88,54 +91,101 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
       canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.8);
     });
 
-  const captureDescriptor = async () => {
-    if (!videoRef.current || !modelsLoaded) {
-      throw new Error('Camera or AI models not ready.');
-    }
-    const detection = await faceapi
-      .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
-      .withFaceLandmarks()
-      .withFaceDescriptor();
+  // Automatic hands-free face detection & verification (no login button needed)
+  useEffect(() => {
+    if (mode !== 'login' || !modelsLoaded || !hasFaces || welcomeUser) return;
 
-    if (!detection) {
-      throw new Error('No face detected. Center your face in good lighting and try again.');
-    }
-    return Array.from(detection.descriptor);
-  };
+    let active = true;
+    const timer = setInterval(async () => {
+      if (!active || verifyingRef.current) return;
+      const video = videoRef.current;
+      if (!video || video.readyState < 2) return;
 
-  const handleScanLogin = async () => {
-    setError('');
-    setBusy(true);
-    setStatus('Scanning face & verifying...');
-    try {
-      const descriptor = await captureDescriptor();
-      const res = await verifyFace(descriptor);
-      setWelcomeUser(res);
-      setTimeout(() => {
-        onAuthenticated(res);
-      }, 1700);
-    } catch (err) {
-      const reason = err.message || 'Face verification failed.';
-      setError(reason);
-      setStatus('Unauthorized attempt logged & emailed.');
-      const photoBlob = await capturePhotoBlob();
-      reportFailedLogin({ photoBlob, reason }).catch(() => {});
-      setBusy(false);
-    }
-  };
+      verifyingRef.current = true;
+      try {
+        const detection = await faceapi
+          .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+
+        if (!active) return;
+
+        if (!detection) {
+          setFaceDetected(false);
+          setStatus('Looking for your face automatically...');
+          return;
+        }
+
+        // Face detected -> notify UI immediately and verify
+        setFaceDetected(true);
+        setBusy(true);
+        setError('');
+        setStatus('Face Detected! Verifying identity...');
+
+        const descriptor = Array.from(detection.descriptor);
+        try {
+          const res = await verifyFace(descriptor);
+          if (!active) return;
+          setWelcomeUser(res);
+          setTimeout(() => {
+            onAuthenticated(res);
+          }, 1600);
+        } catch (err) {
+          if (!active) return;
+          const reason = err.message || 'Face not recognized.';
+          setError(reason);
+          setStatus('Face Detected — Access Denied');
+
+          const now = Date.now();
+          if (now - lastFailAlertRef.current > 15000) {
+            lastFailAlertRef.current = now;
+            const photoBlob = await capturePhotoBlob();
+            reportFailedLogin({ photoBlob, reason }).catch(() => {});
+          }
+        } finally {
+          if (active) setBusy(false);
+        }
+      } catch {
+        // ignore transient frame error
+      } finally {
+        verifyingRef.current = false;
+      }
+    }, 950);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [mode, modelsLoaded, hasFaces, welcomeUser, onAuthenticated]);
 
   const handleRegisterFace = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
-    setStatus('Capturing 128-D face signature...');
+    setStatus('Detecting & registering face...');
     try {
-      const descriptor = await captureDescriptor();
-      await registerFace({ name, descriptor, setupPin });
+      if (!videoRef.current || !modelsLoaded) {
+        throw new Error('Camera or AI models not ready.');
+      }
+      const detection = await faceapi
+        .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      if (!detection) {
+        throw new Error('No face detected. Center your face in good lighting and try again.');
+      }
+
+      setFaceDetected(true);
+      await registerFace({
+        name,
+        descriptor: Array.from(detection.descriptor),
+        setupPin,
+      });
       setHasFaces(true);
       setSetupPin('');
       setMode('login');
-      setStatus('Face registered! Tap Scan Face to Login now.');
+      setStatus('Face registered! Looking for your face automatically...');
     } catch (err) {
       setError(err.message || 'Registration failed.');
     } finally {
@@ -151,7 +201,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
             <Sparkles className="h-8 w-8" />
           </div>
           <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-emerald-600">
-            Face Verified
+            Face Detected &amp; Verified
           </p>
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Welcome, {welcomeUser.name}!
@@ -177,7 +227,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
               <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
                 SmartCam Security
               </h1>
-              <p className="text-xs text-slate-500">Face Recognition Login</p>
+              <p className="text-xs text-slate-500">Automatic Face Recognition</p>
             </div>
           </div>
 
@@ -207,7 +257,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <ScanFace className="h-4 w-4" /> Face Login
+            <ScanFace className="h-4 w-4" /> Auto Face Scan
           </button>
           <button
             type="button"
@@ -238,19 +288,26 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div
               className={`h-40 w-32 rounded-full border-2 border-dashed transition sm:h-44 sm:w-36 ${
-                busy ? 'animate-pulse border-emerald-400' : 'border-white/70'
+                faceDetected
+                  ? 'border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.4)]'
+                  : 'border-white/70'
               }`}
             />
           </div>
+          {faceDetected && (
+            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Face Detected
+            </div>
+          )}
         </div>
 
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-          {busy || !modelsLoaded ? (
+          {busy || !modelsLoaded || (mode === 'login' && !faceDetected) ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-700" />
           ) : (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           )}
-          <span>{status}</span>
+          <span className="font-medium">{status}</span>
         </div>
 
         {error && (
@@ -260,21 +317,7 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
           </div>
         )}
 
-        {mode === 'login' ? (
-          <button
-            type="button"
-            disabled={!modelsLoaded || busy}
-            onClick={handleScanLogin}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition active:scale-[0.98] hover:bg-slate-800 disabled:opacity-60"
-          >
-            {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ScanFace className="h-4 w-4" />
-            )}
-            {busy ? 'Scanning & Verifying...' : 'Scan Face to Unlock'}
-          </button>
-        ) : (
+        {mode === 'register' && (
           <form onSubmit={handleRegisterFace} className="mt-4 space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Your Name</label>
