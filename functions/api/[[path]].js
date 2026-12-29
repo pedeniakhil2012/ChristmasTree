@@ -188,7 +188,7 @@ async function resolveCloudflareAccountId(env, token, fromEmail) {
   );
 }
 
-async function sendSmtpAlert(env, { subject, html }) {
+async function sendSmtpAlert(env, { subject, html, attachments }) {
   const token = (env.SMTP_PASS || '').trim();
   const fromEmail = (env.FROM_EMAIL || '').trim();
   const rawRecipients =
@@ -206,19 +206,24 @@ async function sendSmtpAlert(env, { subject, html }) {
   const accountId = await resolveCloudflareAccountId(env, token, fromEmail);
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`;
 
+  const payload = {
+    from: { address: fromEmail, name: 'SmartCam AI Security' },
+    to: recipients,
+    subject,
+    html,
+    text: subject,
+  };
+  if (attachments?.length) {
+    payload.attachments = attachments;
+  }
+
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      from: { address: fromEmail, name: 'SmartCam AI Security' },
-      to: recipients,
-      subject,
-      html,
-      text: subject,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -318,19 +323,18 @@ export async function onRequest(context) {
 
       let r2_key = null;
       let inline_data = null;
-      let dataUrlForEmail = '';
+      let photoBase64 = '';
 
       if (file && typeof file === 'object') {
         const buf = await file.arrayBuffer();
-        const b64 = arrayBufferToBase64(buf);
-        dataUrlForEmail = `data:image/jpeg;base64,${b64}`;
+        photoBase64 = arrayBufferToBase64(buf);
         if (env.MEDIA_BUCKET) {
           r2_key = `captures/${id}.jpg`;
           await env.MEDIA_BUCKET.put(r2_key, buf, {
             httpMetadata: { contentType: 'image/jpeg' },
           });
         } else if (buf.byteLength <= 1_500_000) {
-          inline_data = dataUrlForEmail;
+          inline_data = `data:image/jpeg;base64,${photoBase64}`;
         }
       }
 
@@ -344,8 +348,8 @@ export async function onRequest(context) {
               <p><strong>Reason:</strong> ${reason}</p>
               <p><strong>Date &amp; Time (IST):</strong> ${detected_at_ist}</p>
               ${
-                dataUrlForEmail
-                  ? `<div style="margin-top:16px;"><p style="font-size:12px;color:#475569;">Photo of person trying to log in:</p><img src="${dataUrlForEmail}" alt="Failed login face" style="max-width:100%;border-radius:12px;border:1px solid #cbd5e1;" /></div>`
+                photoBase64
+                  ? `<div style="margin-top:16px;"><p style="font-size:12px;color:#475569;">Photo of person trying to log in:</p><img src="cid:alertimg" alt="Failed login face" style="max-width:100%;border-radius:12px;border:1px solid #cbd5e1;" /></div>`
                   : ''
               }
               <p style="margin-top:16px;">
@@ -355,10 +359,21 @@ export async function onRequest(context) {
               </p>
             </div>
           `,
+          attachments: photoBase64
+            ? [
+                {
+                  filename: 'failed-login.jpg',
+                  content: photoBase64,
+                  type: 'image/jpeg',
+                  disposition: 'inline',
+                  content_id: 'alertimg',
+                },
+              ]
+            : undefined,
         });
         if (emailRes.sent) email_sent = 1;
       } catch {
-        // ignore SMTP errors
+        // ignore email errors
       }
 
       await env.DB.prepare(
@@ -467,27 +482,44 @@ export async function onRequest(context) {
 
       if (is_anomaly) {
         const mediaLink = `${url.origin}/api/media/${id}`;
+        const photoB64 = kind === 'photo' ? arrayBufferToBase64(buf) : '';
         try {
           const emailRes = await sendSmtpAlert(env, {
             subject: `🚨 Security Alert: ${detection_label} at ${detected_at_ist}`,
             html: `
-              <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#0f172a;color:#f8fafc;border-radius:16px;">
-                <h2 style="color:#f87171;">🚨 Person / Anomaly Detected</h2>
+              <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;">
+                <h2 style="color:#dc2626;margin-top:0;">🚨 Person / Anomaly Detected</h2>
                 <p><strong>Event:</strong> ${detection_label}</p>
                 <p><strong>Date &amp; Time (IST):</strong> ${detected_at_ist}</p>
                 <p><strong>Type:</strong> ${kind.toUpperCase()}</p>
+                ${
+                  photoB64
+                    ? `<div style="margin-top:16px;"><img src="cid:alertimg" alt="Detected person" style="max-width:100%;border-radius:12px;border:1px solid #cbd5e1;" /></div>`
+                    : ''
+                }
                 <p style="margin-top:16px;">
-                  <a href="${url.origin}" style="display:inline-block;padding:10px 18px;background:#dc2626;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                  <a href="${url.origin}" style="display:inline-block;padding:10px 18px;background:#0f172a;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">
                     Open Face-Locked Security Dashboard
                   </a>
                 </p>
-                <p style="margin-top:12px;font-size:12px;color:#94a3b8;">Saved Capture ID: ${id} (${mediaLink})</p>
+                <p style="margin-top:12px;font-size:12px;color:#64748b;">Saved Capture ID: ${id} (${mediaLink})</p>
               </div>
             `,
+            attachments: photoB64
+              ? [
+                  {
+                    filename: 'detection.jpg',
+                    content: photoB64,
+                    type: 'image/jpeg',
+                    disposition: 'inline',
+                    content_id: 'alertimg',
+                  },
+                ]
+              : undefined,
           });
           if (emailRes.sent) email_sent = 1;
         } catch {
-          // Do not fail capture save if SMTP is unconfigured
+          // Do not fail capture save if email fails
         }
       }
 
