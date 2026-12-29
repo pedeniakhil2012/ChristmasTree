@@ -21,7 +21,6 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
   const [aiStatus, setAiStatus] = useState('Loading Person Detection AI...');
   const [lastEvent, setLastEvent] = useState('Waiting for camera start...');
 
-  // Load TensorFlow COCO-SSD model
   useEffect(() => {
     let active = true;
     async function loadModel() {
@@ -37,7 +36,6 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
     };
   }, []);
 
-  // Start / restart camera when facingMode or streaming changes
   useEffect(() => {
     if (!streaming) {
       if (streamRef.current) {
@@ -78,14 +76,12 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
     };
   }, [streaming, facingMode]);
 
-  // Apply Torch if supported by Android device
   useEffect(() => {
     const track = streamRef.current?.getVideoTracks?.()[0];
     if (!track?.applyConstraints) return;
     track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(() => {});
   }, [torchOn, streaming]);
 
-  // Main AI detection + live frame push loop
   useEffect(() => {
     if (!streaming) return;
 
@@ -113,7 +109,7 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
             cameraKey,
           });
         } catch {
-          // ignore transient upload errors
+          // ignore
         }
       };
       recorder.start();
@@ -132,7 +128,6 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      // Run Person Detection
       let personPred = null;
       if (modelRef.current) {
         const preds = await modelRef.current.detect(video);
@@ -140,43 +135,35 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
         preds.forEach((p) => {
           if (p.class === 'person' && p.score >= 0.55) {
             const [x, y, w, h] = p.bbox;
-            ctx.strokeStyle = '#ef4444';
+            ctx.strokeStyle = '#e11d48';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, w, h);
-            ctx.fillStyle = '#ef4444';
+            ctx.fillStyle = '#e11d48';
             ctx.font = 'bold 14px sans-serif';
             ctx.fillText(`PERSON ${Math.round(p.score * 100)}%`, x, Math.max(16, y - 6));
           }
         });
       }
 
-      // Push live frame to Cloudflare + check remote Turn/Torch/Zoom commands
       const frameDataUrl = canvas.toDataURL('image/jpeg', 0.55);
       try {
         const res = await pushCameraFrame({ frame: frameDataUrl, cameraKey });
         const cmd = res?.command;
         if (cmd) {
-          if (cmd.facing_mode && cmd.facing_mode !== facingMode) {
-            setFacingMode(cmd.facing_mode);
-          }
-          if (Boolean(cmd.torch) !== torchOn) {
-            setTorchOn(Boolean(cmd.torch));
-          }
-          if (cmd.zoom && Number(cmd.zoom) !== zoom) {
-            setZoom(Number(cmd.zoom));
-          }
+          if (cmd.facing_mode && cmd.facing_mode !== facingMode) setFacingMode(cmd.facing_mode);
+          if (Boolean(cmd.torch) !== torchOn) setTorchOn(Boolean(cmd.torch));
+          if (cmd.zoom && Number(cmd.zoom) !== zoom) setZoom(Number(cmd.zoom));
         }
       } catch {
-        // ignore network hiccup
+        // ignore
       }
 
       const now = Date.now();
-      // If Person Detected -> Upload Anomaly Photo + Video + Send Cloudflare SMTP Alert!
       if (personPred && now - lastAlertRef.current > 20000) {
         lastAlertRef.current = now;
         const pct = Math.round(personPred.score * 100);
         const label = `Person Detected (${pct}%)`;
-        setLastEvent(`🚨 ${label} — Saving photo/video & sending SMTP email!`);
+        setLastEvent(`Alert: ${label} — Saving photo/video & sending email`);
 
         canvas.toBlob(
           async (blob) => {
@@ -194,7 +181,6 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
         );
         recordClip(label, true);
       } else if (now - lastPeriodicRef.current > 60000) {
-        // Periodic 2-hour timeline snapshot every 60s
         lastPeriodicRef.current = now;
         canvas.toBlob(
           async (blob) => {
@@ -217,28 +203,30 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
   }, [streaming, cameraKey, facingMode, torchOn, zoom]);
 
   return (
-    <div className="min-h-screen bg-slate-950 p-4 text-slate-100">
+    <div className="min-h-[100dvh] bg-slate-50 p-3 text-slate-900 sm:p-6">
       <div className="mx-auto max-w-2xl space-y-4">
-        <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
           <div className="flex items-center gap-2.5">
-            <Camera className="h-5 w-5 text-amber-400" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+              <Camera className="h-4 w-4" />
+            </div>
             <div>
-              <h1 className="text-sm font-bold text-white sm:text-base">
-                Phone Camera Broadcaster (APK Mode)
+              <h1 className="text-sm font-bold text-slate-900 sm:text-base">
+                Phone Camera (APK Mode)
               </h1>
-              <p className="text-[11px] text-slate-400">{aiStatus}</p>
+              <p className="text-[11px] text-slate-500">{aiStatus}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onBackToViewer}
-            className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+            className="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Viewer Login
+            <ArrowLeft className="h-3.5 w-3.5" /> Viewer
           </button>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-black aspect-[4/3]">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm">
           <video
             ref={videoRef}
             autoPlay
@@ -247,24 +235,27 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
             style={{ transform: `scale(${zoom})` }}
             className="h-full w-full object-cover transition-transform"
           />
-          <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+          <canvas
+            ref={canvasRef}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
           {streaming && (
-            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-rose-600/90 px-3 py-1 text-xs font-bold text-white">
-              <Radio className="h-3.5 w-3.5 animate-pulse" /> LIVE AI MONITORING
+            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white shadow">
+              <Radio className="h-3.5 w-3.5 animate-pulse" /> LIVE AI
             </div>
           )}
         </div>
 
-        <div className="grid gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
           <div>
-            <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-300">
-              <KeyRound className="h-3.5 w-3.5 text-amber-300" /> Camera Key
+            <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-600">
+              <KeyRound className="h-3.5 w-3.5" /> Camera Key
             </label>
             <input
               type="password"
               value={cameraKey}
               onChange={(e) => setCameraKey(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -272,8 +263,8 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
             <button
               type="button"
               onClick={() => setStreaming((v) => !v)}
-              className={`w-full rounded-xl py-2.5 text-sm font-bold text-white shadow transition ${
-                streaming ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'
+              className={`w-full rounded-xl py-2.5 text-sm font-semibold text-white transition ${
+                streaming ? 'bg-rose-600 hover:bg-rose-500' : 'bg-slate-900 hover:bg-slate-800'
               }`}
             >
               {streaming ? 'Stop Camera Stream' : 'Start AI Security Camera'}
@@ -281,11 +272,11 @@ export default function PhoneCameraBroadcaster({ onBackToViewer }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-slate-300">
-          {lastEvent.includes('🚨') ? (
-            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-sm">
+          {lastEvent.startsWith('Alert') ? (
+            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
           ) : (
-            <Activity className="h-4 w-4 shrink-0 text-sky-400" />
+            <Activity className="h-4 w-4 shrink-0 text-slate-500" />
           )}
           <span>{lastEvent}</span>
         </div>
