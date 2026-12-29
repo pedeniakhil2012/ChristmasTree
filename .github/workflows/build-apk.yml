@@ -12,10 +12,8 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Clone repository (SHA-256 compatible)
+        run: git clone --depth=1 --branch main "https://github.com/${{ github.repository }}.git" .
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
