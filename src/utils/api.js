@@ -294,3 +294,19 @@ export async function deleteCapture(id) {
   localStorage.setItem(DEMO_CAPTURES_KEY, JSON.stringify(items.filter((i) => i.id !== id)));
   return { ok: true };
 }
+
+export async function testSmtpEmail() {
+  const token = getViewerToken();
+  if (!(await isRemoteReady())) {
+    throw new Error('Cloudflare D1 database (DB) is not bound yet, so backend email cannot run.');
+  }
+  const res = await fetch('/api/test-email', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || data.reason || 'SMTP test failed');
+  }
+  return data;
+}

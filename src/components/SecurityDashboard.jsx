@@ -21,6 +21,7 @@ import {
   fetchCaptures,
   fetchLiveCamera,
   sendCameraCommand,
+  testSmtpEmail,
 } from '../utils/api';
 
 export default function SecurityDashboard({ userName, onLogout, onSwitchToCameraMode }) {
@@ -28,6 +29,7 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
   const [tab, setTab] = useState('2h');
   const [captures, setCaptures] = useState([]);
   const [loadingCaps, setLoadingCaps] = useState(false);
+  const [emailStatus, setEmailStatus] = useState(null);
 
   const loadCaptures = useCallback(async () => {
     setLoadingCaps(true);
@@ -73,6 +75,16 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
     setLiveState((prev) => ({ ...(prev || {}), ...res }));
   };
 
+  const handleTestEmail = async () => {
+    setEmailStatus({ ok: null, msg: 'Sending test email...' });
+    try {
+      await testSmtpEmail();
+      setEmailStatus({ ok: true, msg: 'Test email sent to all 3 Gmail addresses!' });
+    } catch (err) {
+      setEmailStatus({ ok: false, msg: err.message });
+    }
+  };
+
   const panX = Number(liveState?.pan_x || 0);
   const panY = Number(liveState?.pan_y || 0);
   const zoom = Number(liveState?.zoom || 1);
@@ -94,7 +106,14 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTestEmail}
+              className="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              <MailCheck className="h-3.5 w-3.5" /> Test Email
+            </button>
             <button
               type="button"
               onClick={onSwitchToCameraMode}
@@ -117,6 +136,19 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
       </header>
 
       <main className="mx-auto max-w-6xl space-y-5 p-3 sm:space-y-6 sm:p-6">
+        {emailStatus && (
+          <div
+            className={`rounded-2xl border px-4 py-3 text-xs font-medium ${
+              emailStatus.ok === true
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : emailStatus.ok === false
+                ? 'border-rose-200 bg-rose-50 text-rose-800'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            {emailStatus.msg}
+          </div>
+        )}
         {/* Live Video + Remote Controls */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
           <div className="lg:col-span-2">

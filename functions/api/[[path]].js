@@ -591,6 +591,28 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
+    // 11. Viewer: Diagnostic Test Email endpoint to verify SMTP_PASS, FROM_EMAIL & DB
+    if (path === '/api/test-email' && request.method === 'POST') {
+      if (!(await requireViewer(request, env))) {
+        return json({ error: 'Unauthorized.' }, 401);
+      }
+      if (!env.SMTP_PASS) {
+        return json({ ok: false, error: 'SMTP_PASS is not set in Cloudflare Pages Environment variables.' }, 400);
+      }
+      if (!env.FROM_EMAIL) {
+        return json({ ok: false, error: 'FROM_EMAIL is not set (must be an email on your verified Cloudflare domain).' }, 400);
+      }
+      try {
+        const res = await sendSmtpAlert(env, {
+          subject: `✅ SmartCam Test Email (${formatIST(new Date())})`,
+          html: `<p>Your Cloudflare SMTP settings are working! Alerts will be delivered to all 3 Gmail addresses.</p>`,
+        });
+        return json({ ok: res.sent, ...res });
+      } catch (err) {
+        return json({ ok: false, error: err.message || 'SMTP connection failed' }, 500);
+      }
+    }
+
     return json({ error: 'Not found' }, 404);
   } catch (err) {
     return json({ error: err.message || 'Internal error' }, 500);
