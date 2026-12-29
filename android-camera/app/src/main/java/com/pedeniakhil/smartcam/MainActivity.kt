@@ -2,8 +2,6 @@ package com.pedeniakhil.smartcam
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -11,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Size
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -51,6 +50,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
@@ -74,9 +74,13 @@ class MainActivity : AppCompatActivity() {
     private var torchEnabled = false
     private var currentZoom = 1.0f
 
+    private val isPushingFrame = AtomicBoolean(false)
+    private var frameCounter = 0
     private var lastFramePushMs = 0L
     private var lastAlertMs = 0L
     private var lastPeriodicMs = 0L
+    private var wasPersonPresent = false
+    private var latestJpegBytes: ByteArray? = null
 
     private val objectDetector by lazy {
         val options = ObjectDetectorOptions.Builder()
@@ -130,7 +134,7 @@ class MainActivity : AppCompatActivity() {
     private fun startCamera() {
         isStreaming = true
         btnToggle.text = "Stop AI Security Camera"
-        tvStatus.text = "LIVE AI Monitoring Active"
+        tvStatus.text = "LIVE AI Monitoring (High FPS)"
 
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -163,11 +167,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         val recorder = Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.SD))
+            .setQualitySelector(QualitySelector.from(Quality.HD))
             .build()
         videoCapture = VideoCapture.withOutput(recorder)
 
+        @Suppress("DEPRECATION")
         val analysis = ImageAnalysis.Builder()
+            .setTargetResolution(Size(640, 480))
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
 
@@ -189,37 +195,50 @@ class MainActivity : AppCompatActivity() {
         }
 
         val now = System.currentTimeMillis()
-        val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        frameCounter++
 
-        // Convert frame to JPEG bytes for live relay & snapshot upload
-        val jpegBytes = imageProxyToJpeg(imageProxy)
+        // Fast direct YUV -> JPEG (no slow Bitmap decode/scale)
+        val jpegBytes = imageProxyToJpegFast(imageProxy, 72)
+        if (jpegBytes != null) {
+            latestJpegBytes = jpegBytes
+        }
 
-        // 1. Push live frame every ~800ms and read remote Turn/Torch/Zoom commands
-        if (now - lastFramePushMs > 800 && jpegBytes != null) {
+        // 1. Push live frame every ~200ms (~5 FPS) without piling up requests
+        if (now - lastFramePushMs >= 200 && jpegBytes != null && isPushingFrame.compareAndSet(false, true)) {
             lastFramePushMs = now
             pushLiveFrame(jpegBytes)
         }
 
-        // 2. Run ML Kit On-Device Person/Object Detection
-        objectDetector.process(inputImage)
-            .addOnSuccessListener { detectedObjects ->
-                val detected = detectedObjects.firstOrNull()
-                if (detected != null && now - lastAlertMs > 20_000 && jpegBytes != null) {
-                    lastAlertMs = now
-                    val label = detected.labels.firstOrNull()?.text ?: "Person / Motion"
-                    mainHandler.post {
-                        tvStatus.text = "Alert: $label detected! Uploading & emailing..."
+        // 2. Run ML Kit detection on every 2nd frame for fast 0.3s alert response without lag
+        if (frameCounter % 2 == 0) {
+            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            objectDetector.process(inputImage)
+                .addOnSuccessListener { detectedObjects ->
+                    val detected = detectedObjects.firstOrNull()
+                    val personNow = detected != null
+                    val isNewPerson = personNow && !wasPersonPresent
+                    wasPersonPresent = personNow
+
+                    if (personNow && (isNewPerson || now - lastAlertMs > 8_000) && jpegBytes != null) {
+                        lastAlertMs = now
+                        val label = detected?.labels?.firstOrNull()?.text ?: "Person / Motion"
+                        mainHandler.post {
+                            tvStatus.text = "Alert: $label detected! Sending email..."
+                        }
+                        // Send photo + email immediately (~0.3s)
+                        uploadPhotoBytes(jpegBytes, isAnomaly = true, label = "$label Detected")
+                        recordShortClip("$label Detected")
+                    } else if (now - lastPeriodicMs > 60_000 && jpegBytes != null) {
+                        lastPeriodicMs = now
+                        uploadPhotoBytes(jpegBytes, isAnomaly = false, label = "Timeline Snapshot")
                     }
-                    uploadPhotoBytes(jpegBytes, isAnomaly = true, label = "$label Detected")
-                    recordShortClip("$label Detected")
-                } else if (now - lastPeriodicMs > 60_000 && jpegBytes != null) {
-                    lastPeriodicMs = now
-                    uploadPhotoBytes(jpegBytes, isAnomaly = false, label = "Timeline Snapshot")
                 }
-            }
-            .addOnCompleteListener {
-                imageProxy.close()
-            }
+                .addOnCompleteListener {
+                    imageProxy.close()
+                }
+        } else {
+            imageProxy.close()
+        }
     }
 
     private fun pushLiveFrame(jpegBytes: ByteArray) {
@@ -235,8 +254,11 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         client.newCall(req).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {}
+            override fun onFailure(call: Call, e: IOException) {
+                isPushingFrame.set(false)
+            }
             override fun onResponse(call: Call, response: Response) {
+                isPushingFrame.set(false)
                 response.use {
                     val text = it.body?.string() ?: return
                     try {
@@ -244,6 +266,13 @@ class MainActivity : AppCompatActivity() {
                         val wantFront = cmd.optString("facing_mode", "environment") == "user"
                         val wantTorch = cmd.optInt("torch", 0) == 1
                         val wantZoom = cmd.optDouble("zoom", 1.0).toFloat()
+                        val wantPhoto = cmd.optInt("take_photo", 0) == 1
+
+                        if (wantPhoto) {
+                            latestJpegBytes?.let { snap ->
+                                uploadPhotoBytes(snap, isAnomaly = false, label = "Live Photo")
+                            }
+                        }
 
                         mainHandler.post {
                             if (wantFront != useFrontCamera && isStreaming) {
@@ -359,7 +388,7 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun imageProxyToJpeg(imageProxy: ImageProxy): ByteArray? {
+    private fun imageProxyToJpegFast(imageProxy: ImageProxy, quality: Int): ByteArray? {
         return try {
             val yBuffer = imageProxy.planes[0].buffer
             val uBuffer = imageProxy.planes[1].buffer
@@ -376,13 +405,8 @@ class MainActivity : AppCompatActivity() {
 
             val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
             val out = ByteArrayOutputStream()
-            yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 55, out)
-            val rawBytes = out.toByteArray()
-            val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
-            val scaled = Bitmap.createScaledBitmap(bmp, 480, 360, true)
-            val finalOut = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 60, finalOut)
-            finalOut.toByteArray()
+            yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), quality, out)
+            out.toByteArray()
         } catch (_: Exception) {
             null
         }

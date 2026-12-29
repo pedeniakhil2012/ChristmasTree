@@ -96,6 +96,11 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
     if (mode !== 'login' || !modelsLoaded || !hasFaces || welcomeUser) return;
 
     let active = true;
+    const detectorOpts = new faceapi.TinyFaceDetectorOptions({
+      inputSize: 224,
+      scoreThreshold: 0.5,
+    });
+
     const timer = setInterval(async () => {
       if (!active || verifyingRef.current) return;
       const video = videoRef.current;
@@ -103,24 +108,27 @@ export default function FaceLoginGate({ onAuthenticated, onSwitchToCameraMode })
 
       verifyingRef.current = true;
       try {
-        const detection = await faceapi
-          .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-          .withFaceLandmarks()
-          .withFaceDescriptor();
-
+        const fastCheck = await faceapi.detectSingleFace(video, detectorOpts);
         if (!active) return;
 
-        if (!detection) {
+        if (!fastCheck) {
           setFaceDetected(false);
           setStatus('Looking for your face automatically...');
           return;
         }
 
-        // Face detected -> notify UI immediately and verify
+        // Face detected -> notify UI immediately, then compute descriptor
         setFaceDetected(true);
         setBusy(true);
         setError('');
         setStatus('Face Detected! Verifying identity...');
+
+        const detection = await faceapi
+          .detectSingleFace(video, detectorOpts)
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+
+        if (!active || !detection) return;
 
         const descriptor = Array.from(detection.descriptor);
         try {

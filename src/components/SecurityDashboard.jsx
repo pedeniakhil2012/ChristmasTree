@@ -54,16 +54,21 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
     const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const res = await fetchLiveCamera();
         if (active && res?.state) setLiveState(res.state);
       } catch {
         // ignore
+      } finally {
+        inFlight = false;
       }
     };
     poll();
-    const timer = setInterval(poll, 900);
+    const timer = setInterval(poll, 220);
     return () => {
       active = false;
       clearInterval(timer);
@@ -73,6 +78,14 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
   const handleCommand = async (patch) => {
     const res = await sendCameraCommand(patch);
     setLiveState((prev) => ({ ...(prev || {}), ...res }));
+  };
+
+  const handleTakeLivePhoto = async () => {
+    await handleCommand({ take_photo: true });
+    setEmailStatus({ ok: true, msg: 'Live photo shutter triggered! Saving to Last 2 Hours...' });
+    setTimeout(() => {
+      loadCaptures();
+    }, 1500);
   };
 
   const handleTestEmail = async () => {
@@ -189,7 +202,15 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
                 Turn, flash, pan, or zoom remotely.
               </p>
 
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleTakeLivePhoto}
+                className="mt-4 flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition active:scale-95 hover:bg-emerald-500"
+              >
+                <Camera className="h-4 w-4" /> Take Live Photo
+              </button>
+
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() =>

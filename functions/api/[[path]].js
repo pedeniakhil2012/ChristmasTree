@@ -56,11 +56,18 @@ async function ensureSchema(db) {
         zoom REAL NOT NULL DEFAULT 1.0,
         pan_x REAL NOT NULL DEFAULT 0,
         pan_y REAL NOT NULL DEFAULT 0,
+        take_photo INTEGER NOT NULL DEFAULT 0,
         live_frame TEXT,
         updated_at TEXT NOT NULL
       )`
     )
     .run();
+
+  try {
+    await db.prepare(`ALTER TABLE camera_state ADD COLUMN take_photo INTEGER NOT NULL DEFAULT 0`).run();
+  } catch {
+    // Column already exists
+  }
 
   await db
     .prepare(
@@ -408,8 +415,12 @@ export async function onRequest(context) {
         .run();
 
       const state = await env.DB.prepare(
-        "SELECT facing_mode, torch, zoom, pan_x, pan_y FROM camera_state WHERE id = 'main'"
+        "SELECT facing_mode, torch, zoom, pan_x, pan_y, take_photo FROM camera_state WHERE id = 'main'"
       ).first();
+
+      if (state?.take_photo) {
+        await env.DB.prepare("UPDATE camera_state SET take_photo = 0 WHERE id = 'main'").run();
+      }
       return json({ ok: true, command: state });
     }
 
@@ -422,7 +433,7 @@ export async function onRequest(context) {
       return json({ state });
     }
 
-    // 6. Viewer: Send remote Turn / Torch / Zoom command to Phone Camera
+    // 6. Viewer: Send remote Turn / Torch / Zoom / Take Photo command to Phone Camera
     if (path === '/api/camera/command' && request.method === 'POST') {
       if (!(await requireViewer(request, env))) {
         return json({ error: 'Unauthorized.' }, 401);
@@ -434,14 +445,15 @@ export async function onRequest(context) {
       const zoom = body.zoom !== undefined ? Number(body.zoom) : current?.zoom || 1.0;
       const pan_x = body.pan_x !== undefined ? Number(body.pan_x) : current?.pan_x || 0;
       const pan_y = body.pan_y !== undefined ? Number(body.pan_y) : current?.pan_y || 0;
+      const take_photo = body.take_photo ? 1 : current?.take_photo || 0;
 
       await env.DB.prepare(
-        "UPDATE camera_state SET facing_mode = ?, torch = ?, zoom = ?, pan_x = ?, pan_y = ?, updated_at = ? WHERE id = 'main'"
+        "UPDATE camera_state SET facing_mode = ?, torch = ?, zoom = ?, pan_x = ?, pan_y = ?, take_photo = ?, updated_at = ? WHERE id = 'main'"
       )
-        .bind(facing_mode, torch, zoom, pan_x, pan_y, new Date().toISOString())
+        .bind(facing_mode, torch, zoom, pan_x, pan_y, take_photo, new Date().toISOString())
         .run();
 
-      return json({ ok: true, facing_mode, torch: !!torch, zoom, pan_x, pan_y });
+      return json({ ok: true, facing_mode, torch: !!torch, zoom, pan_x, pan_y, take_photo: !!take_photo });
     }
 
     // 7. Phone Camera APK: Upload photo or video capture + send Cloudflare SMTP alert on anomaly/person
