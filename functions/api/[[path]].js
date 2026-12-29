@@ -1,8 +1,6 @@
 // Cloudflare Pages Function for SmartCam AI Security System
 // Handles: Face Registration & Verification, Live Camera Stream & Remote Turn/Zoom/Torch Controls,
-// Last 2 Hours & Anomalous Photo/Video Storage (D1 + R2), and Cloudflare SMTPS (port 465) Email Alerts.
-
-import { connect } from 'cloudflare:sockets';
+// Last 2 Hours & Anomalous Photo/Video Storage (D1 + R2), and Cloudflare Email Sending REST API Alerts.
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -151,12 +149,48 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
+let cachedAccountId = '';
+
+async function resolveCloudflareAccountId(env, token, fromEmail) {
+  if (env.CF_ACCOUNT_ID) return env.CF_ACCOUNT_ID.trim();
+  if (cachedAccountId) return cachedAccountId;
+
+  const accRes = await fetch('https://api.cloudflare.com/client/v4/accounts?per_page=5', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (accRes.ok) {
+    const accData = await accRes.json();
+    const id = accData?.result?.[0]?.id;
+    if (id) {
+      cachedAccountId = id;
+      return id;
+    }
+  }
+
+  const domain = fromEmail.split('@')[1];
+  if (domain) {
+    const zoneRes = await fetch(
+      `https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(domain)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (zoneRes.ok) {
+      const zoneData = await zoneRes.json();
+      const id = zoneData?.result?.[0]?.account?.id;
+      if (id) {
+        cachedAccountId = id;
+        return id;
+      }
+    }
+  }
+
+  throw new Error(
+    'Could not auto-detect Cloudflare Account ID. Please add CF_ACCOUNT_ID in Cloudflare Pages Environment variables.'
+  );
+}
+
 async function sendSmtpAlert(env, { subject, html }) {
-  const host = (env.SMTP_HOST || 'smtp.mx.cloudflare.net').trim();
-  const port = Number(env.SMTP_PORT || 465);
-  const user = (env.SMTP_USER || 'api_token').trim();
-  const pass = (env.SMTP_PASS || '').trim();
-  const fromEmail = (env.FROM_EMAIL || 'security@smartcam.pages.dev').trim();
+  const token = (env.SMTP_PASS || '').trim();
+  const fromEmail = (env.FROM_EMAIL || '').trim();
   const rawRecipients =
     env.OWNER_EMAIL ||
     'kavitapedeni@gmail.com,pedeniakhil@gmail.com,pedenilokesam1980@gmail.com';
@@ -165,68 +199,36 @@ async function sendSmtpAlert(env, { subject, html }) {
     .map((e) => e.trim())
     .filter(Boolean);
 
-  if (!pass || !recipients.length) {
-    return { sent: false, reason: 'SMTP_PASS or OWNER_EMAIL not configured' };
+  if (!token || !fromEmail || !recipients.length) {
+    return { sent: false, reason: 'SMTP_PASS, FROM_EMAIL, or OWNER_EMAIL not configured' };
   }
 
-  const socket = connect({ hostname: host, port }, { secureTransport: 'on' });
-  const writer = socket.writable.getWriter();
-  const reader = socket.readable.getReader();
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
+  const accountId = await resolveCloudflareAccountId(env, token, fromEmail);
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`;
 
-  const readReply = async () => {
-    let text = '';
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      text += decoder.decode(value, { stream: true });
-      const lines = text.trimEnd().split('\r\n');
-      const last = lines[lines.length - 1] || '';
-      if (/^\d{3}\s/.test(last)) break;
-    }
-    return text;
-  };
-
-  const cmd = async (line) => {
-    await writer.write(encoder.encode(line + '\r\n'));
-    return await readReply();
-  };
-
-  try {
-    await readReply();
-    await cmd('EHLO smartcam.pages.dev');
-    const authRes = await cmd(`AUTH PLAIN ${btoa(`\0${user}\0${pass}`)}`);
-    if (!authRes.startsWith('235')) throw new Error(`SMTP AUTH failed: ${authRes}`);
-    await cmd(`MAIL FROM:<${fromEmail}>`);
-    for (const rcpt of recipients) {
-      await cmd(`RCPT TO:<${rcpt}>`);
-    }
-    await cmd('DATA');
-
-    const payload = [
-      `From: SmartCam AI Security <${fromEmail}>`,
-      `To: ${recipients.map((r) => `<${r}>`).join(', ')}`,
-      `Subject: ${subject}`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/html; charset=UTF-8',
-      '',
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: { address: fromEmail, name: 'SmartCam AI Security' },
+      to: recipients,
+      subject,
       html,
-      '.',
-    ].join('\r\n');
+      text: subject,
+    }),
+  });
 
-    const dataRes = await cmd(payload);
-    await cmd('QUIT');
-    return { sent: dataRes.startsWith('250') };
-  } finally {
-    try {
-      writer.releaseLock();
-      reader.releaseLock();
-      await socket.close();
-    } catch {
-      // ignore
-    }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.success === false) {
+    const errMsg =
+      data?.errors?.map((e) => e.message).join('; ') || `Cloudflare Email API HTTP ${res.status}`;
+    throw new Error(errMsg);
   }
+
+  return { sent: true, messageId: data?.result?.message_id };
 }
 
 export async function onRequest(context) {
