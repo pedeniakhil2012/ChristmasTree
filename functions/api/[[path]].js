@@ -574,6 +574,23 @@ export async function onRequest(context) {
       return new Response(obj.body, { headers });
     }
 
+    // 10. Viewer: Delete unwanted photo or video capture
+    const deleteCaptureMatch = path.match(/^\/api\/captures\/([^/]+)$/);
+    if (deleteCaptureMatch && request.method === 'DELETE') {
+      if (!(await requireViewer(request, env))) {
+        return json({ error: 'Unauthorized.' }, 401);
+      }
+      const id = deleteCaptureMatch[1];
+      const row = await env.DB.prepare('SELECT r2_key FROM captures WHERE id = ?')
+        .bind(id)
+        .first();
+      if (row?.r2_key && env.MEDIA_BUCKET) {
+        await env.MEDIA_BUCKET.delete(row.r2_key);
+      }
+      await env.DB.prepare('DELETE FROM captures WHERE id = ?').bind(id).run();
+      return json({ ok: true });
+    }
+
     return json({ error: 'Not found' }, 404);
   } catch (err) {
     return json({ error: err.message || 'Internal error' }, 500);

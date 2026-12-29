@@ -13,9 +13,11 @@ import {
   ArrowRight,
   MailCheck,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import {
   clearViewerToken,
+  deleteCapture,
   fetchCaptures,
   fetchLiveCamera,
   sendCameraCommand,
@@ -334,7 +336,20 @@ export default function SecurityDashboard({ userName, onLogout, onSwitchToCamera
                         </span>
                       )}
                     </div>
-                    <div className="mt-1.5 text-slate-500">{item.detected_at_ist}</div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-slate-500">
+                      <span>{item.detected_at_ist}</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteCapture(item.id);
+                          setCaptures((prev) => prev.filter((c) => c.id !== item.id));
+                        }}
+                        className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50"
+                        title="Delete photo or video"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

@@ -277,3 +277,20 @@ export async function fetchCaptures({ range = '2h', anomalyOnly = false } = {}) 
   });
   return { items: filtered };
 }
+
+export async function deleteCapture(id) {
+  const token = getViewerToken();
+  if (await isRemoteReady()) {
+    const res = await fetch(`/api/captures/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Delete failed');
+    return data;
+  }
+
+  const items = JSON.parse(localStorage.getItem(DEMO_CAPTURES_KEY) || '[]');
+  localStorage.setItem(DEMO_CAPTURES_KEY, JSON.stringify(items.filter((i) => i.id !== id)));
+  return { ok: true };
+}
